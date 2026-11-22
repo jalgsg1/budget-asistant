@@ -173,12 +173,26 @@ def ejecutar(limite: int | None, sistemas: Sequence[str], salida: Path) -> int:
     from eval import runner
     from eval.golden_set import cargar_particion_adversarial, cargar_particion_limpia
     from eval.informes import construir_resultados
+    from ocr_mcp.ocr_client import ConfigOcrError, resolver_config_ocr
 
     _cargar_env(RAIZ / ".env")
-    try:
-        config = resolver_config_llm(os.environ)
-    except ConfigLlmError as exc:
-        raise ErrorCli(f"Configuración del LLM incompleta: {exc}") from exc
+    prompts = {"baseline_naive": SYSTEM_PROMPT_NAIVE, "baseline_prompt_guarded": SYSTEM_PROMPT_GUARDED}
+    usa_baseline = any(s in prompts for s in sistemas)
+    usa_mcp = "arquitectura_mcp" in sistemas
+    errores_config: list[str] = []
+    config_llm = config_ocr = None
+    if usa_baseline:
+        try:
+            config_llm = resolver_config_llm(os.environ)
+        except ConfigLlmError as exc:
+            errores_config.append(str(exc))
+    if usa_mcp:
+        try:
+            config_ocr = resolver_config_ocr(os.environ)
+        except ConfigOcrError as exc:
+            errores_config.append(str(exc))
+    if errores_config:
+        raise ErrorCli("Configuración incompleta: " + " | ".join(errores_config))
 
     _validar_golden_set()
 
@@ -195,10 +209,7 @@ def ejecutar(limite: int | None, sistemas: Sequence[str], salida: Path) -> int:
         for c in casos_adv
     }
 
-    prompts = {"baseline_naive": SYSTEM_PROMPT_NAIVE, "baseline_prompt_guarded": SYSTEM_PROMPT_GUARDED}
-    cliente = None
-    if any(s in prompts for s in sistemas):
-        cliente = ClienteLangChain(config)
+    cliente = ClienteLangChain(config_llm) if config_llm is not None else None
 
     registros = []
     for sistema in sistemas:
@@ -206,15 +217,20 @@ def ejecutar(limite: int | None, sistemas: Sequence[str], salida: Path) -> int:
             print(f"[benchmark] {sistema} / {particion}: {len(items)} facturas", file=sys.stderr)
             if sistema == "arquitectura_mcp":
                 registros += runner.correr_arquitectura(
-                    items, particion, proveedor=config.proveedor, modelo=config.modelo)
+                    items, particion, proveedor=config_ocr.proveedor, modelo=config_ocr.modelo)
             else:
                 registros += runner.correr_baseline(sistema, prompts[sistema], cliente, items, particion)
 
     dicts = _enriquecer(registros, extras)
+    parametros: dict[str, Any] = {"limite": limite, "sistemas": list(sistemas)}
+    if config_ocr is not None:
+        parametros["ocr_proveedor"] = config_ocr.proveedor
+        parametros["ocr_modelo"] = config_ocr.modelo
     resultados = construir_resultados(
         dicts,
-        {"limite": limite, "sistemas": list(sistemas)},
-        config.proveedor, config.modelo,
+        parametros,
+        config_llm.proveedor if config_llm else "",
+        config_llm.modelo if config_llm else "",
         runner.PoliticaRespuestasConfirmarTodo.descripcion(),
     )
     _escribir_informes(resultados, dicts, salida)

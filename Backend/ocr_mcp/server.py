@@ -58,9 +58,9 @@ _client: OcrClient | None = None
 def _get_client() -> OcrClient:
     global _client
     if _client is None:
-        _client = OcrClient(
-            model=os.environ.get("OCR_MODEL") or None,
-        )
+        # Sin argumentos: OcrClient resuelve OCR_LLM_PROVIDER y OCR_LLM_MODEL.
+        # Si la resolución falla, la excepción se propaga y _client sigue None.
+        _client = OcrClient()
     return _client
 
 

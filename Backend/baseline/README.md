@@ -25,4 +25,4 @@ python -m baseline.baseline_naive factura1.jpg factura2.jpg --trazas salida/
 python -m baseline.baseline_prompt_guarded factura1.jpg --conservar-bd
 ```
 
-Requiere `LLM_PROVIDER`, `OCR_MODEL` y la clave del proveedor.
+Requiere LLM_PROVIDER, LLM_MODEL y la clave del proveedor (ollama no la necesita).

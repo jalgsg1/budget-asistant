@@ -154,7 +154,7 @@ Cada tarea se apoya en las anteriores y termina integrada. Con `modo_hitl="siemp
     - _Requirements: 11.1, 11.2, 11.3, 11.4, 11.5, 11.6, 11.7, 11.8, 11.9, 11.10_
 
   - [x] 9.2 Implementar `baseline/llm.py`
-    - Crear `ConfigLlm`, `ConfigLlmError`, `resolver_config_llm(env)` (exige `LLM_PROVIDER`, `OCR_MODEL` y la clave del proveedor, nombrando cada faltante), `RespuestaLlm`, el protocolo `ClienteLlm` y `ClienteLangChain` con los mismos parámetros que `OcrClient`
+    - Crear `ConfigLlm`, `ConfigLlmError`, `resolver_config_llm(env)` (exige `LLM_PROVIDER`, `LLM_MODEL` y la clave del proveedor, nombrando cada faltante), `RespuestaLlm`, el protocolo `ClienteLlm` y `ClienteLangChain` con los mismos parámetros que `OcrClient`
     - _Requirements: 9.2, 9.10, 10.2_
 
   - [x] 9.3 Implementar el procesador común y los dos baselines

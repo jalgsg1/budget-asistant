@@ -1,0 +1,268 @@
+{
+  "pbtResults": {
+    "2.2 Escribir prueba de propiedad para variables LLM faltantes": {
+      "status": "passed",
+      "lastRunTimestamp": 1795289975505
+    }
+  },
+  "executionHistory": {
+    "1.1 Implementar `resolver_config_ocr` y adaptar `OcrClient`": [
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289474963
+      },
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289480076
+      },
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289923339
+      }
+    ],
+    "2.1 Actualizar `resolver_config_llm` y agregar la rama `ollama`": [
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289475122
+      },
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289480869
+      },
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289926030
+      }
+    ],
+    "2.2 Escribir prueba de propiedad para variables LLM faltantes": [
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289475245
+      },
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289931534
+      },
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289985481
+      }
+    ],
+    "3. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289475338
+      },
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795290259295
+      },
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795290420132
+      }
+    ],
+    "4.1 Hacer que `_get_client` use la configuración OCR separada": [
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289475417
+      },
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289932395
+      },
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289986381
+      }
+    ],
+    "5.1 Agregar `ocr_provider` a `Config` y cargarlo desde `OCR_LLM_PROVIDER`": [
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289475511
+      },
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289933079
+      },
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289987144
+      }
+    ],
+    "5.2 Cachear el extractor por `(proveedor, modelo)` en `api_pruebas/servicios.py`": [
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289475609
+      },
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289997798
+      },
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795290052840
+      }
+    ],
+    "6.1 Adaptar `eval/runner.py` a `Config_OCR`": [
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289475692
+      },
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795290002228
+      },
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795290053668
+      }
+    ],
+    "6.2 Validar ambas configuraciones en `eval/benchmark.py` antes de procesar": [
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289475788
+      },
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795290054329
+      },
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795290259139
+      }
+    ],
+    "7.1 Actualizar `Backend/.env`": [
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289475898
+      },
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289481426
+      },
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289922921
+      }
+    ],
+    "7.2 Actualizar los README": [
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289475995
+      },
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289482308
+      },
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289924201
+      }
+    ],
+    "7.3 Actualizar el texto de las specs existentes": [
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289476115
+      },
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289482848
+      },
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289925207
+      }
+    ],
+    "8. Final checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289476200
+      },
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795290420787
+      }
+    ],
+    "1. Configuración OCR en `ocr_mcp/ocr_client.py`": [
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289923428
+      }
+    ],
+    "7. Archivos de configuración, documentación y specs existentes": [
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289925309
+      }
+    ],
+    "2. Configuración del LLM general en `baseline/llm.py`": [
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289985579
+      }
+    ],
+    "4. Servidor MCP en `ocr_mcp/server.py`": [
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795289986490
+      }
+    ],
+    "5. Configuración y extractor de `api_pruebas`": [
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795290053000
+      }
+    ],
+    "6. Evaluador experimental": [
+      {
+        "executionId": "88e18246-cfcb-4f9d-889d-ddce7451028b",
+        "chatSessionId": "sess_71a41ffa-2b79-437e-8ca2-f539780e77af",
+        "timestamp": 1795290259464
+      }
+    ]
+  }
+}

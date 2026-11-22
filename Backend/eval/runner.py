@@ -306,7 +306,8 @@ def correr_arquitectura(
         config = Config(
             db_path=Path(bd.ruta), invoices_dir=_directorio_comun(items),
             user_id=USER_ID_BENCHMARK, traces_dir=traces, batch_traces_dir=traces / "batch",
-            batch_max_images=1, test_mode=False, test_db_allowlist=(), ocr_model=modelo,
+            batch_max_images=1, test_mode=False, test_db_allowlist=(),
+            ocr_provider=proveedor, ocr_model=modelo,
             policy=policy, policy_dict=policy_dict, max_upload_bytes=DEFAULT_MAX_BYTES,
         )
         tools = construir_tools(ServiciosNegocio(config, extractor_ocr))

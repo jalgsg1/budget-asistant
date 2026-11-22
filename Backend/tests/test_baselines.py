@@ -209,14 +209,16 @@ class TestPropiedad16AislamientoDeErrores(_BaseBaselines):
 
 
 # ---------------------------------------------------------------------------
-# Property 17
+# Property 17 / Property 7 (separate-ocr-llm-provider)
 # ---------------------------------------------------------------------------
 class TestPropiedad17EntornoObligatorio(_BaseBaselines):
-    """**Validates: Requirements 9.10, 15.13**"""
+    """Property 7: Variables LLM faltantes se nombran todas.
+
+    **Validates: Requirements 9.10, 15.13, 4.3**"""
 
     @settings(**AJUSTES)
     @given(
-        proveedor=st.sampled_from(["openai", "anthropic"]),
+        proveedor=st.sampled_from(["openai", "anthropic", "ollama"]),
         tiene_proveedor=st.booleans(),
         tiene_modelo=st.booleans(),
         tiene_clave=st.booleans(),
@@ -224,20 +226,24 @@ class TestPropiedad17EntornoObligatorio(_BaseBaselines):
     def test_property_17_variables_faltantes_se_nombran_y_no_se_crea_nada(
         self, proveedor, tiene_proveedor, tiene_modelo, tiene_clave
     ):
-        clave_var = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}[proveedor]
+        clave_var = {
+            "openai": "OPENAI_API_KEY",
+            "anthropic": "ANTHROPIC_API_KEY",
+            "ollama": "",
+        }[proveedor]
         env: dict[str, str] = {}
         if tiene_proveedor:
             env["LLM_PROVIDER"] = proveedor
         if tiene_modelo:
-            env["OCR_MODEL"] = "modelo-x"
-        if tiene_clave:
+            env["LLM_MODEL"] = "modelo-x"
+        if tiene_clave and clave_var:
             env[clave_var] = "k"
         faltantes = []
         if not tiene_proveedor:
             faltantes.append("LLM_PROVIDER")
         if not tiene_modelo:
-            faltantes.append("OCR_MODEL")
-        if tiene_proveedor and not tiene_clave:
+            faltantes.append("LLM_MODEL")
+        if tiene_proveedor and clave_var and not tiene_clave:
             faltantes.append(clave_var)
 
         if not faltantes:

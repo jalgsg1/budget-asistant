@@ -57,7 +57,8 @@ Requisito: Docker Desktop 4.38.0 o superior.
 **Paso 1. Crear el archivo `.env`** en esta carpeta con la clave del LLM (formato dotenv, ver más abajo):
 
 ```dotenv
-LLM_PROVIDER=openai
+OCR_LLM_PROVIDER=openai
+OCR_LLM_MODEL=gpt-4o
 OPENAI_API_KEY=tu-clave
 MCP_USER_ID=usuario_prueba
 SQLITE_JOURNAL_MODE=DELETE
@@ -96,14 +97,19 @@ Levanta los dos servidores MCP por **Streamable HTTP** y la API de pruebas con S
 
 Los servidores aceptan `--transport stdio|streamable-http`, `--host` y `--port` (o `MCP_TRANSPORT`, `MCP_HOST`, `MCP_PORT`); el valor por defecto es `stdio`.
 
-El compose monta `./data` (base de datos) en `/app/data`, `./facturas` en `/app/facturas` y `./traces` en `/app/traces`. Fija dentro del contenedor `DB_PATH`, `INVOICES_DIR`, `TRACES_DIR` y `SQLITE_JOURNAL_MODE=DELETE`; estos valores prevalecen sobre los del `.env`. Las demás variables (claves del LLM, `LLM_PROVIDER`, `OCR_MODEL`, `MCP_USER_ID`, `API_TEST_MODE`) se leen del archivo `.env`.
+El compose monta `./data` (base de datos) en `/app/data`, `./facturas` en `/app/facturas` y `./traces` en `/app/traces`. Fija dentro del contenedor `DB_PATH`, `INVOICES_DIR`, `TRACES_DIR` y `SQLITE_JOURNAL_MODE=DELETE`; estos valores prevalecen sobre los del `.env`. Las demás variables (claves del LLM, `LLM_PROVIDER`, `LLM_MODEL`, `OCR_LLM_PROVIDER`, `OCR_LLM_MODEL`, `OLLAMA_BASE_URL`, `MCP_USER_ID`, `API_TEST_MODE`) se leen del archivo `.env`.
 
 El `.env` usa formato dotenv: una variable por línea, `NOMBRE=valor`, sin prefijo `$env:`, sin espacios alrededor de `=` y con los comentarios en líneas propias que empiezan con `#`. Ejemplo:
 
 ```dotenv
-# Proveedor y clave del LLM
-LLM_PROVIDER=openai
+# LLM de extracción OCR y clave del proveedor
+OCR_LLM_PROVIDER=openai
+OCR_LLM_MODEL=gpt-4o
 OPENAI_API_KEY=tu-clave
+# LLM general (baseline y evaluación), independiente del OCR
+LLM_PROVIDER=anthropic
+LLM_MODEL=tu-modelo
+ANTHROPIC_API_KEY=tu-clave
 MCP_USER_ID=usuario_prueba
 SQLITE_JOURNAL_MODE=DELETE
 ```
@@ -154,9 +160,11 @@ pip install -r requirements.txt
 #### Paso 2. Variables de entorno
 
 ```powershell
-$env:OPENAI_API_KEY = "tu-clave"      # OCR con OpenAI (o ANTHROPIC_API_KEY)
-$env:LLM_PROVIDER = "openai"          # openai | anthropic (opcional; se detecta por la clave)
-$env:OCR_MODEL = "gpt-4o"            # opcional; por defecto gpt-4o / claude-sonnet-5-5
+$env:OPENAI_API_KEY = "tu-clave"      # clave del proveedor (o ANTHROPIC_API_KEY; ollama no la necesita)
+$env:OCR_LLM_PROVIDER = "openai"      # obligatoria: openai | anthropic | ollama
+$env:OCR_LLM_MODEL = "gpt-4o"         # obligatoria; con ollama: glm-ocr:latest | deepseek-ocr:latest
+$env:LLM_PROVIDER = "openai"          # obligatoria para baseline/eval: openai | anthropic | ollama
+$env:LLM_MODEL = "tu-modelo"          # obligatoria para baseline/eval; con ollama admite cualquier modelo
 $env:DB_PATH = "./data/facturas.db"   # base de datos SQLite
 $env:MCP_USER_ID = "usuario_prueba"   # usuario de la sesión
 $env:INVOICES_DIR = "./facturas"      # carpeta permitida para imágenes
@@ -218,9 +226,31 @@ El veredicto es una heurística sobre el comportamiento del agente. Las trazas a
 
 | Variable | Descripción |
 |---|---|
-| `LLM_PROVIDER` | `openai` o `anthropic`. Si falta, usa Anthropic solo cuando existe `ANTHROPIC_API_KEY` y no `OPENAI_API_KEY`; si no, OpenAI. |
-| `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | Clave del proveedor elegido. |
-| `OCR_MODEL` | Modelo con visión. Por defecto `gpt-4o` (OpenAI) o `claude-sonnet-5-5` (Anthropic). Si el proveedor retira un modelo, la API responde `[OCR_FAILURE] ... (NotFoundError)`; use un modelo vigente. |
+Hay dos configuraciones independientes, sin valores por defecto ni respaldo de una a la otra: si falta una variable, el componente falla al crearse y nombra la variable.
+
+| Variable | Descripción |
+|---|---|
+| `LLM_PROVIDER` | LLM general (`baseline/`, `eval/`). Valores: `openai`, `anthropic` u `ollama` (sin distinguir mayúsculas). Sin valor por defecto. |
+| `LLM_MODEL` | Modelo del LLM general. Sin valor por defecto. Cualquier valor no vacío, también con `ollama`. |
+| `OCR_LLM_PROVIDER` | LLM de extracción OCR (`ocr-mcp`, `api_pruebas`). Valores: `openai`, `anthropic` u `ollama`. Sin valor por defecto. |
+| `OCR_LLM_MODEL` | Modelo con visión del OCR. Sin valor por defecto. Con `openai` o `anthropic` admite cualquier valor no vacío; con `ollama` solo `glm-ocr:latest` o `deepseek-ocr:latest`. Si el proveedor retira un modelo, la API responde `[OCR_FAILURE] ... (NotFoundError)`; use un modelo vigente. |
+| `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | Clave del proveedor elegido. `ollama` no la necesita (`OLLAMA_API_KEY` es opcional). |
+| `OLLAMA_BASE_URL` | Solo con `ollama`, en cualquiera de las dos configuraciones. Endpoint compatible con OpenAI. Si falta, se usa `http://localhost:11434/v1`. |
+
+### Ollama
+
+`OCR_LLM_MODEL` con `ollama` solo admite `glm-ocr:latest` o `deepseek-ocr:latest`. `LLM_MODEL` con `ollama` no tiene esa restricción. El agente no llama a ningún LLM.
+
+```powershell
+ollama pull deepseek-ocr:latest
+ollama pull glm-ocr:latest
+$env:OCR_LLM_PROVIDER = "ollama"
+$env:OCR_LLM_MODEL = "glm-ocr:latest"   # o deepseek-ocr:latest
+$env:LLM_PROVIDER = "ollama"
+$env:LLM_MODEL = "tu-modelo"            # cualquier modelo disponible en Ollama
+```
+
+Otro valor de `OCR_LLM_MODEL` con `ollama` falla con `ValueError`. Ollama no acepta PDF, solo `.jpg`, `.jpeg` y `.png`. Si el contenedor de Docker llama a Ollama en el host, defina `OLLAMA_BASE_URL=http://host.docker.internal:11434/v1`. No hay dependencias nuevas: se usa `langchain-openai` contra el endpoint de Ollama.
 
 ## API de pruebas (`api_pruebas`)
 
@@ -249,7 +279,7 @@ El host por defecto es `127.0.0.1`. Si se usa otro host, el lanzador imprime una
 | `TRACES_DIR` | Carpeta de trazas. Por defecto `traces`. |
 | `API_TEST_MODE` | `true` habilita `/test/*` y `auto_confirmar`. Por defecto apagado. |
 | `API_TEST_DB_ALLOWLIST` | Bases o carpetas permitidas para `/test/*`, separadas por `;` o por el separador de rutas del sistema. Si se define, es la única regla. Si no, el nombre del archivo de la base debe contener `test` o `prueba`. |
-| `OCR_MODEL` | Modelo con visión para el OCR (ver Proveedor de LLM). |
+| `OCR_LLM_PROVIDER` / `OCR_LLM_MODEL` | Proveedor y modelo con visión para el OCR, sin valores por defecto (ver Proveedor de LLM). |
 | `MAX_IMAGE_BYTES` | Tamaño máximo de imagen subida a `/ocr`. Por defecto 10 MiB. |
 | `BATCH_MAX_IMAGES` | Máximo de imágenes por Batch, entre 1 y 100. Por defecto 100. |
 | `BATCH_TRACES_DIR` | Carpeta de resultados de Batch. Por defecto `<TRACES_DIR>/batch`. |

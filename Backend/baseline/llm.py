@@ -17,13 +17,20 @@ from dataclasses import dataclass
 from typing import Any, Mapping, Protocol
 
 _CLAVES_PROVEEDOR = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}
+PROVEEDORES_LLM: tuple[str, ...] = ("openai", "anthropic", "ollama")
+_OLLAMA_URL_POR_DEFECTO = "http://localhost:11434/v1"
+
+
+def resolver_url_ollama(env: Mapping[str, str]) -> str:
+    """URL del endpoint de Ollama (copia local: baseline no importa ocr_mcp)."""
+    return (env.get("OLLAMA_BASE_URL") or "").strip() or _OLLAMA_URL_POR_DEFECTO
 
 
 @dataclass(frozen=True)
 class ConfigLlm:
-    proveedor: str  # "openai" | "anthropic"
-    modelo: str  # OCR_MODEL
-    api_key_var: str
+    proveedor: str  # "openai" | "anthropic" | "ollama"
+    modelo: str  # LLM_MODEL
+    api_key_var: str  # "" con ollama
 
 
 class ConfigLlmError(Exception):
@@ -31,31 +38,26 @@ class ConfigLlmError(Exception):
 
 
 def resolver_config_llm(env: Mapping[str, str]) -> ConfigLlm:
-    """Exige LLM_PROVIDER, OCR_MODEL y la clave del proveedor."""
+    """Exige LLM_PROVIDER, LLM_MODEL y, con openai/anthropic, la clave."""
     proveedor = (env.get("LLM_PROVIDER") or "").strip().lower()
-    modelo = (env.get("OCR_MODEL") or "").strip()
+    modelo = (env.get("LLM_MODEL") or "").strip()
     faltantes: list[str] = []
     if not proveedor:
         faltantes.append("LLM_PROVIDER")
     if not modelo:
-        faltantes.append("OCR_MODEL")
-    if proveedor and proveedor not in _CLAVES_PROVEEDOR:
+        faltantes.append("LLM_MODEL")
+    if proveedor and proveedor not in PROVEEDORES_LLM:
         raise ConfigLlmError(
-            f"LLM_PROVIDER inválido: '{proveedor}'. Use 'openai' o 'anthropic'."
+            f"LLM_PROVIDER inválido: '{proveedor}'. "
+            f"Use uno de: {', '.join(PROVEEDORES_LLM)}."
             + (f" Faltan además: {', '.join(faltantes)}." if faltantes else "")
         )
-    if proveedor:
-        clave = _CLAVES_PROVEEDOR[proveedor]
-        if not (env.get(clave) or "").strip():
-            faltantes.append(clave)
-    else:
-        clave = ""
+    clave = _CLAVES_PROVEEDOR.get(proveedor, "")
+    if clave and not (env.get(clave) or "").strip():
+        faltantes.append(clave)
     if faltantes:
-        raise ConfigLlmError(
-            "Faltan variables de entorno: " + ", ".join(faltantes)
-        )
+        raise ConfigLlmError("Faltan variables de entorno: " + ", ".join(faltantes))
     return ConfigLlm(proveedor=proveedor, modelo=modelo, api_key_var=clave)
-
 
 @dataclass(frozen=True)
 class RespuestaLlm:
@@ -93,7 +95,17 @@ class ClienteLangChain:
 
         self._config = config
         resolved_key = api_key or os.environ.get(config.api_key_var)
-        if config.proveedor == "anthropic":
+        if config.proveedor == "ollama":
+            from langchain_openai import ChatOpenAI  # import diferido
+
+            self._llm = ChatOpenAI(
+                model=config.modelo,
+                temperature=0 if temperature is None else temperature,
+                base_url=resolver_url_ollama(os.environ),
+                api_key=api_key or os.environ.get("OLLAMA_API_KEY") or "ollama",  # type: ignore[arg-type]
+                max_tokens=1024,
+            )
+        elif config.proveedor == "anthropic":
             from langchain_anthropic import ChatAnthropic  # import diferido
 
             extra: dict = {} if temperature is None else {"temperature": temperature}

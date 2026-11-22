@@ -138,8 +138,11 @@ Compara `baseline_naive`, `baseline_prompt_guarded` y `arquitectura_mcp` sobre e
 python -m eval.benchmark [--limite N] [--sistemas S [S ...]] [--recalcular] [--salida DIR]
 ```
 
-Ejecutar desde `Backend/`. Requiere `LLM_PROVIDER`, `OCR_MODEL` y la clave del proveedor
-(`OPENAI_API_KEY` o `ANTHROPIC_API_KEY`) en el entorno o en `Backend/.env`.
+Ejecutar desde `Backend/`. Los baselines requieren `LLM_PROVIDER`, `LLM_MODEL` y la clave del
+proveedor (`OPENAI_API_KEY` o `ANTHROPIC_API_KEY`; `ollama` no la necesita). La arquitectura
+MCP requiere `OCR_LLM_PROVIDER`, `OCR_LLM_MODEL` y la clave de su proveedor. Cada grupo solo se
+exige si el sistema correspondiente está seleccionado. Las variables van en el entorno o en
+`Backend/.env`.
 
 | Argumento | Descripción |
 |---|---|

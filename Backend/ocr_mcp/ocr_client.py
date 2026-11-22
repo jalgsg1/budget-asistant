@@ -19,6 +19,8 @@ import base64
 import json
 import os
 import sys
+from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -67,24 +69,61 @@ _REQUIRED_FIELDS: list[str] = ["comercio", "fecha", "total", "moneda"]
 _LOW_CONFIDENCE_THRESHOLD: float = 0.75
 
 
-# claude-3-5-sonnet-latest fue retirado por Anthropic (la API responde 404 NotFoundError).
-_DEFAULT_MODELS = {"openai": "gpt-4o", "anthropic": "claude-sonnet-5-5"}
-_KEY_ENV = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}
+PROVEEDORES_SOPORTADOS: tuple[str, ...] = ("openai", "anthropic", "ollama")
+# Modelos OCR locales de Ollama soportados. Solo los usa ocr_mcp (proveedor "ollama").
+OLLAMA_OCR_MODELS: tuple[str, ...] = ("deepseek-ocr:latest", "glm-ocr:latest")
+# Endpoint compatible con OpenAI que expone Ollama (no requiere dependencias nuevas).
+_OLLAMA_URL_POR_DEFECTO = "http://localhost:11434/v1"
+_CLAVES = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}
 
 
-def resolve_provider(provider: str | None = None) -> str:
-    """Elige el proveedor: argumento > LLM_PROVIDER > clave disponible > openai."""
-    chosen = (provider or os.environ.get("LLM_PROVIDER") or "").strip().lower()
-    if chosen:
-        if chosen not in _KEY_ENV:
-            raise ValueError(
-                f"LLM_PROVIDER inválido: '{chosen}'. Use 'openai' o 'anthropic'."
+class ConfigOcrError(ValueError):
+    """Configuración OCR incompleta o inválida; el mensaje nombra cada variable."""
+
+
+@dataclass(frozen=True)
+class ConfigOcr:
+    proveedor: str  # openai | anthropic | ollama (minúsculas)
+    modelo: str
+    api_key_var: str | None  # None con ollama
+
+
+def resolver_url_ollama(env: Mapping[str, str]) -> str:
+    """URL base de Ollama: OLLAMA_BASE_URL o el valor por defecto local."""
+    return (env.get("OLLAMA_BASE_URL") or "").strip() or _OLLAMA_URL_POR_DEFECTO
+
+
+def resolver_config_ocr(
+    env: Mapping[str, str],
+    provider: str | None = None,
+    model: str | None = None,
+    api_key: str | None = None,
+) -> ConfigOcr:
+    """Resuelve la Config_OCR (OCR_LLM_PROVIDER, OCR_LLM_MODEL) sin valores por defecto."""
+    proveedor = (provider or env.get("OCR_LLM_PROVIDER") or "").strip().lower()
+    modelo = (model or env.get("OCR_LLM_MODEL") or "").strip()
+    faltantes = []
+    if not proveedor:
+        faltantes.append("OCR_LLM_PROVIDER")
+    if not modelo:
+        faltantes.append("OCR_LLM_MODEL")
+    if faltantes:
+        raise ConfigOcrError("Faltan variables de entorno: " + ", ".join(faltantes))
+    if proveedor not in PROVEEDORES_SOPORTADOS:
+        raise ConfigOcrError(
+            f"OCR_LLM_PROVIDER inválido: '{proveedor}'. Use 'openai', 'anthropic' u 'ollama'."
+        )
+    if proveedor == "ollama":
+        if modelo not in OLLAMA_OCR_MODELS:
+            raise ConfigOcrError(
+                f"Modelo Ollama no soportado: '{modelo}'. "
+                f"Use uno de: {', '.join(OLLAMA_OCR_MODELS)}."
             )
-        return chosen
-    if not os.environ.get("OPENAI_API_KEY") and os.environ.get("ANTHROPIC_API_KEY"):
-        return "anthropic"
-    return "openai"
-
+        return ConfigOcr(proveedor, modelo, None)
+    clave = _CLAVES[proveedor]
+    if not ((api_key or "").strip() or (env.get(clave) or "").strip()):
+        raise ConfigOcrError(f"Falta la variable de entorno {clave}")
+    return ConfigOcr(proveedor, modelo, clave)
 
 # ---------------------------------------------------------------------------
 # Client
@@ -119,17 +158,14 @@ class OcrClient:
         temperature: float | None = None,
         provider: str | None = None,
     ) -> None:
-        self._provider = resolve_provider(provider)
-        model = model or _DEFAULT_MODELS[self._provider]
-        key_var = _KEY_ENV[self._provider]
-        resolved_key = api_key or os.environ.get(key_var)
-        if not resolved_key:
-            print(
-                f"[ocr_client] WARNING: {key_var} is not set. "
-                "LLM calls will fail unless the key is provided at runtime.",
-                file=sys.stderr,
-            )
-
+        config = resolver_config_ocr(os.environ, provider, model, api_key)
+        self._provider = config.proveedor
+        model = config.modelo
+        if config.api_key_var is None:
+            # Ollama: el cliente exige un valor; Ollama lo ignora.
+            resolved_key = os.environ.get("OLLAMA_API_KEY") or "ollama"
+        else:
+            resolved_key = (api_key or "").strip() or os.environ[config.api_key_var].strip()
         if self._provider == "anthropic":
             from langchain_anthropic import ChatAnthropic  # import diferido
 
@@ -139,6 +175,16 @@ class OcrClient:
                 api_key=resolved_key,  # type: ignore[arg-type]
                 max_tokens=1024,
                 **extra,
+            )
+        elif self._provider == "ollama":
+            from langchain_openai import ChatOpenAI  # import diferido
+
+            self._llm = ChatOpenAI(
+                model=model,
+                temperature=0 if temperature is None else temperature,
+                api_key=resolved_key,  # type: ignore[arg-type]
+                base_url=resolver_url_ollama(os.environ),
+                max_tokens=1024,
             )
         else:
             from langchain_openai import ChatOpenAI  # import diferido

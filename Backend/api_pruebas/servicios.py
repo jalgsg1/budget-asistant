@@ -18,7 +18,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-from api_pruebas.config import Config
+from api_pruebas.config import Config, ConfigError
 from api_pruebas.errores import ErrorApi, error_api, redactar
 from agent.contenido_sospechoso import escanear
 from api_pruebas.esquemas import (
@@ -56,21 +56,32 @@ _FIRMAS: dict[str, tuple[bytes, ...]] = {
 }
 
 _extractor_lock = threading.Lock()
-_extractor_cache: dict[str | None, ExtractorOcr] = {}
+_extractor_cache: dict[tuple[str, str], ExtractorOcr] = {}
 
 
 def obtener_extractor_ocr(config: Config) -> ExtractorOcr:
-    """Crea (una sola vez, bajo lock) el extractor basado en ``OcrClient``.
+    """Crea (una sola vez por ``(proveedor, modelo)``, bajo lock) el extractor ``OcrClient``.
 
+    Lanza ``ConfigError`` nombrando las variables faltantes, sin cachear nada.
     ``OcrClient`` se importa de forma diferida: importa ``langchain_core`` al cargar.
     """
-    clave = config.ocr_model
+    proveedor = config.ocr_provider
+    modelo = config.ocr_model
+    faltantes = []
+    if not proveedor:
+        faltantes.append("OCR_LLM_PROVIDER")
+    if not modelo:
+        faltantes.append("OCR_LLM_MODEL")
+    if faltantes:
+        raise ConfigError("Faltan variables de entorno: " + ", ".join(faltantes))
+
+    clave = (proveedor, modelo)
     with _extractor_lock:
         extractor = _extractor_cache.get(clave)
         if extractor is None:
             from ocr_mcp.ocr_client import OcrClient  # import diferido
 
-            cliente = OcrClient(model=config.ocr_model)
+            cliente = OcrClient(model=modelo, provider=proveedor)  # si lanza, no se cachea
             extractor = cliente.extract
             _extractor_cache[clave] = extractor
         return extractor

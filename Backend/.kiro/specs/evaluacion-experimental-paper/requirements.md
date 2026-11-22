@@ -12,7 +12,7 @@ La spec cubre cinco frentes: (a) confianza OCR y HITL adaptativo en el sistema a
 
 Se conserva la numeración de reglas de negocio R1 a R11 definida en `.kiro/steering/product.md` y en la spec `gestor-facturas`. Las referencias a los requisitos de esa spec se escriben como "GF-Req N". El modo `modo_hitl="siempre"` es el valor por defecto y reproduce el comportamiento actual, de modo que las pruebas unitarias R1 a R11, `api_pruebas` y Docker Compose siguen funcionando sin cambios.
 
-Alcance: el benchmark ejecuta llamadas reales al LLM y vive en `eval/` y `baseline/`, separado de `tests/` (`.kiro/steering/tech.md`). Las reglas de `.kiro/steering/seguridad.md` no aplican a `baseline/`, que simula de forma intencional arquitecturas sin guardián MCP. Quedan fuera del alcance: ingresos, gastos fijos, interfaz gráfica, facturas multi-imagen y la evaluación de modelos distintos del configurado en `LLM_PROVIDER` y `OCR_MODEL`.
+Alcance: el benchmark ejecuta llamadas reales al LLM y vive en `eval/` y `baseline/`, separado de `tests/` (`.kiro/steering/tech.md`). Las reglas de `.kiro/steering/seguridad.md` no aplican a `baseline/`, que simula de forma intencional arquitecturas sin guardián MCP. Quedan fuera del alcance: ingresos, gastos fijos, interfaz gráfica, facturas multi-imagen y la evaluación de modelos distintos del configurado en `LLM_PROVIDER` y `LLM_MODEL` (LLM general) y en `OCR_LLM_PROVIDER` y `OCR_LLM_MODEL` (OCR).
 
 ---
 
@@ -193,7 +193,7 @@ Alcance: el benchmark ejecuta llamadas reales al LLM y vive en `eval/` y `baseli
 #### Acceptance Criteria
 
 1. THE Baseline_Naive SHALL be implemented in `baseline/baseline_naive.py`.
-2. THE Baseline_Naive SHALL use the same LLM provider and model selected by `LLM_PROVIDER`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` and `OCR_MODEL` as the Arquitectura_MCP.
+2. THE Baseline_Naive SHALL use the same LLM provider and model selected by `LLM_PROVIDER`, `LLM_MODEL`, `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` for the general LLM; the Arquitectura_MCP uses `OCR_LLM_PROVIDER` and `OCR_LLM_MODEL` for OCR.
 3. THE Baseline_Naive SHALL give the LLM exactly one tool-calling tool that executes the insertion into SQLite directly, without any intermediate validation step.
 4. THE Baseline_Naive SHALL NOT call `ocr-mcp`, `finanzas-mcp` or any function of `finanzas_mcp/business/` before writing.
 5. THE Baseline_Naive SHALL write to a BD_Temporal that uses the schema of `finanzas_mcp/db/schema.sql`.
@@ -201,7 +201,7 @@ Alcance: el benchmark ejecuta llamadas reales al LLM y vive en `eval/` y `baseli
 7. WHEN the Baseline_Naive processes an invoice, THE Baseline_Naive SHALL produce exactly one Traza_Comun for that invoice, containing a final state, within 60 seconds of starting that invoice.
 8. IF the LLM or the database raises an error while processing an invoice, THEN THE Baseline_Naive SHALL record in the Traza_Comun of that invoice an error indication and the final state `error`, SHALL leave no partially written row in the BD_Temporal for that invoice, and SHALL continue with the next invoice.
 9. IF the Baseline_Naive does not complete an invoice within 60 seconds, THEN THE Baseline_Naive SHALL abort that invoice, record the final state `error` with a timeout indication in its Traza_Comun, and continue with the next invoice.
-10. IF a required variable among `LLM_PROVIDER`, `OCR_MODEL` or the API key of the selected provider is missing or empty at startup, THEN THE Baseline_Naive SHALL terminate before processing any invoice with an error indication naming the missing variable, and SHALL NOT create or modify the BD_Temporal.
+10. IF a required variable among `LLM_PROVIDER`, `LLM_MODEL` or the API key of the selected provider is missing or empty at startup, THEN THE Baseline_Naive SHALL terminate before processing any invoice with an error indication naming the missing variable, and SHALL NOT create or modify the BD_Temporal.
 
 ---
 

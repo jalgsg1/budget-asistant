@@ -501,14 +501,14 @@ def desde_traza_agente(pipeline_result, duracion_ms: float, registro_en_bd: bool
 ```python
 @dataclass(frozen=True)
 class ConfigLlm:
-    proveedor: str          # "openai" | "anthropic"
-    modelo: str             # OCR_MODEL
+    proveedor: str          # "openai" | "anthropic" | "ollama"
+    modelo: str             # LLM_MODEL
     api_key_var: str
 
 class ConfigLlmError(Exception): ...   # nombra cada variable faltante
 
 def resolver_config_llm(env: Mapping[str, str]) -> ConfigLlm:
-    """Exige LLM_PROVIDER, OCR_MODEL y la clave del proveedor (OPENAI_API_KEY o ANTHROPIC_API_KEY)."""
+    """Exige LLM_PROVIDER, LLM_MODEL y la clave del proveedor (OPENAI_API_KEY o ANTHROPIC_API_KEY)."""
 
 @dataclass(frozen=True)
 class RespuestaLlm:
@@ -987,7 +987,7 @@ Sin cambios. La `BDTemporal` ejecuta `finanzas_mcp/db/schema.sql` tal cual.
 
 ### Property 17: Las variables de entorno obligatorias se validan antes de procesar
 
-*For any* entorno al que le falte cualquier subconjunto de `LLM_PROVIDER`, `OCR_MODEL` y la clave del proveedor seleccionado, `resolver_config_llm` debe fallar nombrando cada variable faltante, y ni los baselines ni el benchmark deben crear BD, directorios de trazas ni archivo de resultados.
+*For any* entorno al que le falte cualquier subconjunto de `LLM_PROVIDER`, `LLM_MODEL` y la clave del proveedor seleccionado, `resolver_config_llm` debe fallar nombrando cada variable faltante, y ni los baselines ni el benchmark deben crear BD, directorios de trazas ni archivo de resultados.
 
 **Validates: Requirements 9.10, 15.13**
 

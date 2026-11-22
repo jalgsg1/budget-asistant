@@ -38,6 +38,7 @@ class Config:
     batch_max_images: int
     test_mode: bool
     test_db_allowlist: tuple[Path, ...]
+    ocr_provider: str | None
     ocr_model: str | None
     policy: Policy
     policy_dict: dict
@@ -106,7 +107,8 @@ def cargar_config(env: Mapping[str, str] = os.environ) -> Config:
         batch_max_images=batch_max,
         test_mode=(env.get("API_TEST_MODE") or "").strip().lower() == "true",
         test_db_allowlist=allowlist,
-        ocr_model=(env.get("OCR_MODEL") or "").strip() or None,
+        ocr_provider=(env.get("OCR_LLM_PROVIDER") or "").strip().lower() or None,
+        ocr_model=(env.get("OCR_LLM_MODEL") or "").strip() or None,
         policy=policy,
         policy_dict=policy_dict,
         max_upload_bytes=max_bytes,

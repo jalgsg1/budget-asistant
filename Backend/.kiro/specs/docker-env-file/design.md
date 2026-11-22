@@ -4,7 +4,7 @@
 
 El stack Docker de `Backend` (servicios `gestor-facturas`, `finanzas-mcp`, `ocr-mcp` y `api-pruebas`) debe obtener sus variables de entorno desde el archivo `Backend/.env`. Hoy `docker-compose.yml` ya declara `env_file: .env` (con `required: false`) y usa `${MCP_USER_ID:-default_user}` y `${API_TEST_MODE:-false}`, pero en la práctica las variables no llegan al contenedor.
 
-La investigación encontró la causa raíz: el `.env` actual está escrito con sintaxis de PowerShell (copiado del bloque del README), por ejemplo `$env:ANTHROPIC_API_KEY ="..."   # comentario`. Esa sintaxis no es un formato dotenv válido. Se verificó con Docker Compose v2.32.4 en un directorio temporal: `docker compose config` falla con `unexpected character "$" in variable name "$env:FOO ..."`. Por lo tanto, el compose no puede leer ni el `env_file` ni la interpolación `${...}`, y el usuario no logra que `LLM_PROVIDER`, `ANTHROPIC_API_KEY`, `OCR_MODEL`, `MCP_USER_ID` lleguen a los contenedores.
+La investigación encontró la causa raíz: el `.env` actual está escrito con sintaxis de PowerShell (copiado del bloque del README), por ejemplo `$env:ANTHROPIC_API_KEY ="..."   # comentario`. Esa sintaxis no es un formato dotenv válido. Se verificó con Docker Compose v2.32.4 en un directorio temporal: `docker compose config` falla con `unexpected character "$" in variable name "$env:FOO ..."`. Por lo tanto, el compose no puede leer ni el `env_file` ni la interpolación `${...}`, y el usuario no logra que `LLM_PROVIDER`, `ANTHROPIC_API_KEY`, `OCR_LLM_PROVIDER`, `OCR_LLM_MODEL`, `MCP_USER_ID` lleguen a los contenedores.
 
 La estrategia es mínima y declarativa, sin tocar código Python de negocio:
 - Definir un contrato de `.env` en formato dotenv (`CLAVE=valor`) y publicarlo como `Backend/.env.example` (versionado, sin secretos).
@@ -28,8 +28,8 @@ Variables que el código lee del entorno:
 | Variable | Lectura | Valor en contenedor |
 |---|---|---|
 | `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | `ocr_mcp/ocr_client.py` | Desde `.env` |
-| `LLM_PROVIDER` | `ocr_mcp/ocr_client.py` | Desde `.env` |
-| `OCR_MODEL` | `ocr_mcp/server.py`, `api_pruebas/config.py` | Desde `.env` |
+| `LLM_PROVIDER` / `LLM_MODEL` | `baseline/llm.py` | Desde `.env` |
+| `OCR_LLM_PROVIDER` / `OCR_LLM_MODEL` | `ocr_mcp/ocr_client.py`, `ocr_mcp/server.py`, `api_pruebas/config.py` | Desde `.env` |
 | `MCP_USER_ID` | `agent/main.py`, `finanzas_mcp/server.py`, `api_pruebas/config.py` | Desde `.env`; por defecto `default_user` |
 | `API_TEST_MODE` | `api_pruebas/config.py` | Desde `.env`; por defecto `false` (solo `api-pruebas`) |
 | `MAX_IMAGE_BYTES`, `BATCH_MAX_IMAGES`, `API_TEST_DB_ALLOWLIST`, `BATCH_TRACES_DIR`, `POLICY_PATH` | Varios | Opcionales, desde `.env` |
@@ -58,7 +58,7 @@ Docker Compose resuelve cada variable del contenedor en este orden (de mayor a m
 
 Consecuencias de diseño:
 - `DB_PATH`, `INVOICES_DIR` y `TRACES_DIR` permanecen en `environment:` para que un `.env` pensado para ejecución local (`./data/facturas.db`) no rompa las rutas montadas como volúmenes en `/app/...`.
-- Las demás variables (claves, `LLM_PROVIDER`, `OCR_MODEL`, `MCP_USER_ID`, etc.) llegan por `env_file` y no se duplican en `environment:`.
+- Las demás variables (claves, `LLM_PROVIDER`, `LLM_MODEL`, `OCR_LLM_PROVIDER`, `OCR_LLM_MODEL`, `MCP_USER_ID`, etc.) llegan por `env_file` y no se duplican en `environment:`.
 - `MCP_USER_ID` y `API_TEST_MODE` conservan su interpolación con valor por defecto, que Compose lee del mismo `Backend/.env` (archivo de proyecto por defecto).
 
 ## Components and Interfaces
@@ -69,12 +69,14 @@ Consecuencias de diseño:
 
 **Interfaz (formato)**:
 ```dotenv
-# Proveedor de LLM: openai | anthropic (opcional; se detecta por la clave)
+# LLM general: openai | anthropic | ollama (sin valor por defecto)
 LLM_PROVIDER=anthropic
+LLM_MODEL=
 ANTHROPIC_API_KEY=
 OPENAI_API_KEY=
-# Opcional; por defecto gpt-4o / claude-3-5-sonnet-latest
-OCR_MODEL=
+# OCR: openai | anthropic | ollama (sin valor por defecto)
+OCR_LLM_PROVIDER=
+OCR_LLM_MODEL=
 # Usuario de la sesión
 MCP_USER_ID=usuario_prueba
 # Solo api-pruebas
@@ -172,7 +174,7 @@ Valor     := sin_comillas | '"' texto '"' | "'" texto "'"
 
 - `.env.example` existe y se parsea con `dotenv_values` sin errores.
 - Cada línea no vacía y no comentada de `.env.example` cumple el modelo `NOMBRE=valor` (sin `$`, sin `:` en el nombre).
-- `.env.example` incluye al menos `LLM_PROVIDER`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OCR_MODEL`, `MCP_USER_ID` y `API_TEST_MODE`, y no contiene valores de clave no vacíos.
+- `.env.example` incluye al menos `LLM_PROVIDER`, `LLM_MODEL`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OCR_LLM_PROVIDER`, `OCR_LLM_MODEL`, `MCP_USER_ID` y `API_TEST_MODE`, y no contiene valores de clave no vacíos.
 - Con PyYAML, `docker-compose.yml` conserva `env_file` con `.env` en el ancla común y los cuatro servicios heredan de ella.
 - `environment` conserva `DB_PATH=/app/data/facturas.db`, `INVOICES_DIR=/app/facturas`, `TRACES_DIR=/app/traces`; los volúmenes, comandos, perfiles y puertos permanecen sin cambios.
 - `.dockerignore` sigue excluyendo `.env`.
