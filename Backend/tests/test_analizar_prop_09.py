@@ -107,6 +107,6 @@ def test_respuesta_de_fallo_uniforme(cliente_y_ocr, caso):
     cuerpo = r.json()
     assert cuerpo["campos"] == {}
     assert set(cuerpo["campos_no_identificados"]) == set(CAMPOS_FACTURA)
-    assert len(cuerpo["campos_no_identificados"]) == len(CAMPOS_FACTURA) == 8
+    assert len(cuerpo["campos_no_identificados"]) == len(CAMPOS_FACTURA) == 7
     assert len(cuerpo["advertencias"]) >= 1
     assert all(isinstance(a, str) and a.strip() for a in cuerpo["advertencias"])

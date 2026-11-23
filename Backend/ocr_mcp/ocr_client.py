@@ -45,7 +45,6 @@ _SYSTEM_PROMPT = (
     "  fecha      - string: transaction date in YYYY-MM-DD format\n"
     "  total      - number: final amount paid\n"
     "  moneda     - string: currency code (CRC or USD only)\n"
-    "  subtotal   - number or null: pre-tax subtotal\n"
     "  iva        - number or null: tax amount\n"
     "  categoria  - string or null: expense category; use EXACTLY one of: "
     + ", ".join(CATEGORIAS_CERRADAS)
@@ -57,9 +56,9 @@ _SYSTEM_PROMPT = (
     "unreadable, 1.0 = fully confident).\n"
     "Example output skeleton (do NOT copy these values):\n"
     '{"comercio":"...", "fecha":"...", "total":..., "moneda":"CRC", '
-    '"subtotal":..., "iva":..., "categoria":"...", "descripcion":"...", '
+    '"iva":..., "categoria":"...", "descripcion":"...", '
     '"confidence":{"comercio":0.95,"fecha":0.9,"total":0.99,"moneda":0.9,'
-    '"subtotal":0.8,"iva":0.8,"categoria":0.6,"descripcion":0.7}}'
+    '"iva":0.8,"categoria":0.6,"descripcion":0.7}}'
 )
 
 # GLM-OCR solo acepta prompts de "Text Recognition:" o de extracción con un
@@ -72,7 +71,6 @@ _PROMPT_GLM_OCR = "请按下列JSON格式输出图中信息:\n" + json.dumps(
         "fecha": "",
         "total": "",
         "moneda": "",
-        "subtotal": "",
         "iva": "",
         "descripcion": "",
     },
@@ -159,7 +157,7 @@ def resolver_config_ocr(
 _MONEDAS: dict[str, str] = {
     "USD": "USD", "US$": "USD", "$": "USD", "DOLAR": "USD", "DOLARES": "USD",
     "DÓLAR": "USD", "DÓLARES": "USD",
-    "CRC": "CRC", "₡": "CRC", "¢": "CRC", "COLON": "CRC", "COLONES": "CRC",
+    "COSTA RICA": "CRC", "CRC": "CRC", "₡": "CRC", "¢": "CRC", "COLON": "CRC", "COLONES": "CRC",
     "COLÓN": "CRC",
 }
 
@@ -233,8 +231,8 @@ def _a_fecha(valor: Any) -> str | None:
 def normalizar_campos(data: dict[str, Any]) -> dict[str, Any]:
     """Normaliza la salida de modelos OCR locales (montos como texto, '$', d/m/a)."""
     datos = {k: (None if isinstance(v, str) and not v.strip() else v) for k, v in data.items()}
-    moneda = _a_moneda(datos.get("moneda"), datos.get("total"), datos.get("subtotal"))
-    for campo in ("total", "subtotal", "iva"):
+    moneda = _a_moneda(datos.get("moneda"), datos.get("total"))
+    for campo in ("total", "iva"):
         if campo in datos:
             datos[campo] = _a_numero(datos[campo])
     datos["moneda"] = moneda
@@ -537,6 +535,10 @@ class OcrClient:
         # Extract the per-field confidence map (default to 0.0 for missing entries)
         confidence_map: dict[str, float] = {}
         raw_conf = data.pop("confidence", {})
+        # subtotal no se extrae por OCR aunque el modelo lo devuelva.
+        data.pop("subtotal", None)
+        if isinstance(raw_conf, dict):
+            raw_conf.pop("subtotal", None)
         if normalizar:
             data = normalizar_campos(data)
         confianza_global, confianza_campos, _ = calcular_confianzas(data, raw_conf)

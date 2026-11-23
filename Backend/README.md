@@ -237,20 +237,45 @@ Hay dos configuraciones independientes, sin valores por defecto ni respaldo de u
 | `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | Clave del proveedor elegido. `ollama` no la necesita (`OLLAMA_API_KEY` es opcional). |
 | `OLLAMA_BASE_URL` | Solo con `ollama`, en cualquiera de las dos configuraciones. Endpoint compatible con OpenAI. Si falta, se usa `http://localhost:11434/v1`. |
 
-### Ollama
+### Ollama (OCR con un modelo local)
 
-`OCR_LLM_MODEL` con `ollama` solo admite `glm-ocr:latest` o `deepseek-ocr:latest`. `LLM_MODEL` con `ollama` no tiene esa restricción. El agente no llama a ningún LLM.
+Para el OCR con un modelo local, `OCR_LLM_MODEL` solo admite `glm-ocr:latest` o `deepseek-ocr:latest`. `LLM_MODEL` con `ollama` no tiene esa restricción. El agente no llama a ningún LLM.
 
-```powershell
-ollama pull deepseek-ocr:latest
-ollama pull glm-ocr:latest
-$env:OCR_LLM_PROVIDER = "ollama"
-$env:OCR_LLM_MODEL = "glm-ocr:latest"   # o deepseek-ocr:latest
-$env:LLM_PROVIDER = "ollama"
-$env:LLM_MODEL = "tu-modelo"            # cualquier modelo disponible en Ollama
-```
+1. Instale Ollama desde <https://ollama.com/download> (Windows, macOS o Linux). En Windows queda corriendo como servicio en `http://localhost:11434`. Compruébelo con `ollama --version`.
+2. Descargue el modelo:
 
-Otro valor de `OCR_LLM_MODEL` con `ollama` falla con `ValueError`. Ollama no acepta PDF, solo `.jpg`, `.jpeg` y `.png`. Si el contenedor de Docker llama a Ollama en el host, defina `OLLAMA_BASE_URL=http://host.docker.internal:11434/v1`. No hay dependencias nuevas: se usa `langchain-openai` contra el endpoint de Ollama.
+   ```powershell
+   ollama pull glm-ocr:latest        # ~2.2 GB
+   ollama pull deepseek-ocr:latest   # ~6.7 GB (opcional)
+   ```
+
+3. Pruebe que el modelo responde (opcional; `ollama run` lo carga en memoria y abre un chat, salga con `/bye`):
+
+   ```powershell
+   ollama run glm-ocr:latest
+   ollama list                       # modelos instalados
+   ```
+
+4. Configure el `.env`:
+
+   ```dotenv
+   OCR_LLM_PROVIDER=ollama
+   OCR_LLM_MODEL=glm-ocr:latest
+   ```
+
+   Para usar DeepSeek-OCR, ponga `OCR_LLM_MODEL=deepseek-ocr:latest`.
+
+5. Levante la API:
+   - Con Docker: `docker compose up -d --build`. `docker-compose.yml` ya define `OLLAMA_BASE_URL=http://host.docker.internal:11434/v1` en `api-pruebas` y `ocr-mcp`, porque dentro del contenedor `localhost` no es el host.
+   - Sin Docker: no hace falta `OLLAMA_BASE_URL`. El valor por defecto es `http://localhost:11434/v1`.
+
+Notas:
+
+- Ollama no acepta PDF, solo `.jpg`, `.jpeg` y `.png`.
+- Otro valor de `OCR_LLM_MODEL` con `ollama` falla con `ValueError`.
+- La imagen se reduce a 1280 px en su lado mayor antes de enviarla (`OLLAMA_OCR_MAX_LADO`, `0` = sin reducir). Así cabe en el contexto por defecto de Ollama (4096 tokens) y tarda menos. En CPU, una factura tarda cerca de 2 minutos. El tiempo máximo de espera es `OLLAMA_TIMEOUT` (por defecto 900 s).
+- `glm-ocr` no devuelve confianzas. Por eso la API siempre agrega la advertencia "Confianza OCR baja". Tampoco elige `categoria`. Revise los montos, porque a veces los lee mal.
+- No hay dependencias nuevas: se usa `langchain-openai` contra el endpoint compatible con OpenAI de Ollama.
 
 ## API de pruebas (`api_pruebas`)
 

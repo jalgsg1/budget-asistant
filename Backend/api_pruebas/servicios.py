@@ -114,10 +114,11 @@ CAMPOS_FACTURA: tuple[str, ...] = (
     "total",
     "moneda",
     "categoria",
-    "subtotal",
     "iva",
     "descripcion",
 )
+# subtotal no se extrae por OCR ni se analiza; sigue siendo opcional en el
+# registro (Transaction, /transacciones, MCP).
 CAMPOS_OBLIGATORIOS: tuple[str, ...] = _CAMPOS_OBLIGATORIOS_MCP
 # En el análisis OCR (/facturas/analizar) solo "total" es obligatorio; los demás
 # faltantes se informan como advertencia. El registro (crear/actualizar y el

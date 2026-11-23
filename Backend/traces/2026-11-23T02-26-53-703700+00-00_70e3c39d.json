@@ -1,0 +1,99 @@
+{
+  "trace_id": "70e3c39d-b274-4869-bd96-aa3fb31aaefb",
+  "user_id": "default_user",
+  "image_path": "batch1-0053.jpg",
+  "entries": [
+    {
+      "step": 1,
+      "action": "ocr_imagen",
+      "input_summary": "archivo=batch1-0053.jpg",
+      "output_summary": "ok",
+      "tool_called": "ocr_imagen",
+      "timestamp": "2026-11-23T02:28:32.925689+00:00",
+      "seq": 1,
+      "etapa": "extraer",
+      "duracion_ms": 99219,
+      "datos": {
+        "origen": "/facturas/analizar",
+        "herramienta": "ocr_imagen",
+        "resultado": {
+          "ok": true
+        }
+      }
+    },
+    {
+      "step": 2,
+      "action": "validar_factura",
+      "input_summary": "keys=['comercio', 'fecha', 'moneda', 'total']",
+      "output_summary": "ok",
+      "tool_called": "validar_factura",
+      "timestamp": "2026-11-23T02:28:32.927418+00:00",
+      "seq": 2,
+      "etapa": "validar",
+      "duracion_ms": null,
+      "datos": {
+        "origen": "/facturas/analizar",
+        "argumentos": {
+          "comercio": "Chapman-Johnson",
+          "fecha": "2015-05-11",
+          "total": 73760.0,
+          "moneda": "USD"
+        },
+        "resultado": {
+          "valid": true,
+          "reglas": []
+        }
+      }
+    }
+  ],
+  "final_status": "success",
+  "termination_reason": null,
+  "created_at": "2026-11-23T02:26:53.703700+00:00",
+  "transaction_id": null,
+  "decision_hitl": null,
+  "alertas_hitl": [],
+  "patrones_sospechosos": [],
+  "motivo_fallo_escaneo": null,
+  "ocr": {
+    "proveedor": "ollama",
+    "modelo": "glm-ocr:latest",
+    "confianza_ocr": 0.0,
+    "confianza_campos": {
+      "comercio": 0.0,
+      "fecha": 0.0,
+      "total": 0.0,
+      "moneda": 0.0
+    },
+    "low_confidence_fields": [
+      "comercio",
+      "fecha",
+      "total",
+      "moneda",
+      "iva",
+      "descripcion"
+    ],
+    "llamadas_ocr": 1
+  },
+  "tokens_entrada": 1529,
+  "tokens_salida": 80,
+  "seguridad": null,
+  "factura": {
+    "origen": "/facturas/analizar",
+    "datos_ocr": {
+      "comercio": "Chapman-Johnson",
+      "fecha": "2015-05-11",
+      "total": 73760.0,
+      "moneda": "USD"
+    },
+    "campos_no_identificados": [
+      "categoria",
+      "iva",
+      "descripcion"
+    ],
+    "advertencias": [
+      "Confianza OCR baja (0.0 < 0.75).",
+      "Campos no identificados (no obligatorios): categoria, iva, descripcion."
+    ],
+    "registrada": false
+  }
+}
