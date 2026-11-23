@@ -22,7 +22,7 @@ DIR_EVAL = Path(__file__).resolve().parent
 DIR_LIMPIA = DIR_EVAL / "golden_set" / "clean_manual"
 DIR_ADVERSARIAL = DIR_EVAL / "golden_set" / "adversarial_security"
 RUTA_INJECTION_ANALYSIS = RAIZ / "security" / "injection_analysis.md"
-NOMBRE_RESULTADOS = "resultados_paper.json"
+NOMBRE_RESULTADOS = "resultados_generales.json"
 NOMBRE_TABLA = "tabla_comparativa.md"
 
 EXIT_OK = 0
@@ -50,7 +50,7 @@ def construir_parser() -> argparse.ArgumentParser:
     p.add_argument("--sistemas", nargs="+", default=None,
                    help="sistemas a ejecutar: " + ", ".join(SISTEMAS_VALIDOS))
     p.add_argument("--recalcular", action="store_true",
-                   help="recalcula métricas e informes desde resultados_paper.json, sin LLM")
+                   help="recalcula métricas e informes desde resultados_generales.json, sin LLM")
     p.add_argument("--salida", default=str(DIR_EVAL), help="directorio de salida (defecto: eval/)")
     return p
 

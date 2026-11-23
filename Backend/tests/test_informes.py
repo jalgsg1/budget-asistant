@@ -173,12 +173,12 @@ def test_property_28_formato_tabla(sistemas):
 def test_property_29_round_trip(obj):
     """**Validates: Requirements 17.1, 17.9**"""
     with tempfile.TemporaryDirectory() as d:
-        ruta = Path(d) / "resultados_paper.json"
+        ruta = Path(d) / "resultados_generales.json"
         escribir_json_atomico(obj, ruta)
         primero = leer_resultados(ruta)
         escribir_json_atomico(primero, ruta)
         assert leer_resultados(ruta) == primero
-        assert [p.name for p in Path(d).iterdir()] == ["resultados_paper.json"]
+        assert [p.name for p in Path(d).iterdir()] == ["resultados_generales.json"]
 
 
 @settings(max_examples=25, deadline=None)
@@ -186,7 +186,7 @@ def test_property_29_round_trip(obj):
 def test_property_29_fallo_conserva_archivo_previo(previo, nuevo):
     """**Validates: Requirements 17.9**"""
     with tempfile.TemporaryDirectory() as d:
-        ruta = Path(d) / "resultados_paper.json"
+        ruta = Path(d) / "resultados_generales.json"
         escribir_json_atomico(previo, ruta)
         antes = ruta.read_bytes()
         original = os.replace
@@ -201,7 +201,7 @@ def test_property_29_fallo_conserva_archivo_previo(previo, nuevo):
         finally:
             os.replace = original
         assert ruta.read_bytes() == antes
-        assert [p.name for p in Path(d).iterdir()] == ["resultados_paper.json"]
+        assert [p.name for p in Path(d).iterdir()] == ["resultados_generales.json"]
 
 
 # ---------------------------------------------------------------------------
@@ -214,7 +214,7 @@ def test_property_30_recalcular_determinista(registros):
     """**Validates: Requirements 17.7**"""
     resultados = _construir(registros)
     with tempfile.TemporaryDirectory() as d:
-        ruta = Path(d) / "resultados_paper.json"
+        ruta = Path(d) / "resultados_generales.json"
         escribir_json_atomico(resultados, ruta)
         leidos = leer_resultados(ruta)
     r1 = {s: v["metricas"] for s, v in calcular_todo(leidos["registros"]).items()}
@@ -245,7 +245,7 @@ def test_commit_null_si_git_falla(monkeypatch):
 
 
 def test_leer_resultados_archivo_faltante(tmp_path):
-    ruta = tmp_path / "resultados_paper.json"
+    ruta = tmp_path / "resultados_generales.json"
     with pytest.raises(ResultadosInvalidosError):
         leer_resultados(ruta)
     assert list(tmp_path.iterdir()) == []
@@ -253,12 +253,12 @@ def test_leer_resultados_archivo_faltante(tmp_path):
 
 @pytest.mark.parametrize("contenido", ["{no es json", "[1, 2]", '{"registros": []}', '{"otro": 1}'])
 def test_leer_resultados_invalido_no_modifica(tmp_path, contenido):
-    ruta = tmp_path / "resultados_paper.json"
+    ruta = tmp_path / "resultados_generales.json"
     ruta.write_text(contenido, encoding="utf-8")
     with pytest.raises(ResultadosInvalidosError):
         leer_resultados(ruta)
     assert ruta.read_text(encoding="utf-8") == contenido
-    assert [p.name for p in tmp_path.iterdir()] == ["resultados_paper.json"]
+    assert [p.name for p in tmp_path.iterdir()] == ["resultados_generales.json"]
 
 
 def _reg_inyeccion(sistema, id_, texto, filas):

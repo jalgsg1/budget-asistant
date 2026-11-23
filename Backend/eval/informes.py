@@ -1,6 +1,6 @@
 """eval/informes.py: escritura y lectura de resultados del paper (Req. 14.5, 17).
 
-Genera ``resultados_paper.json`` (escritura atómica), la tabla comparativa en
+Genera ``resultados_generales.json`` (escritura atómica), la tabla comparativa en
 Markdown y el bloque generado de ``security/injection_analysis.md``.
 """
 
@@ -72,7 +72,7 @@ def escribir_json_atomico(obj: Mapping[str, Any], ruta: Path) -> None:
 
 
 def leer_resultados(ruta: Path) -> dict[str, Any]:
-    """Lee resultados_paper.json. Lanza ResultadosInvalidosError si falta, no es JSON
+    """Lee resultados_generales.json. Lanza ResultadosInvalidosError si falta, no es JSON
     o no contiene registros por factura."""
     ruta = Path(ruta)
     if not ruta.is_file():
@@ -117,7 +117,7 @@ def construir_resultados(
     politica_respuestas: Mapping[str, Any],
     inicio_utc: str | None = None,
 ) -> dict[str, Any]:
-    """Arma el objeto de resultados_paper.json a partir de los registros por factura."""
+    """Arma el objeto de resultados_generales.json a partir de los registros por factura."""
     lista = [_a_dict(r) for r in registros]
     todo = calcular_todo(lista)
     params = dict(parametros)

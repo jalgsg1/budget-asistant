@@ -2,7 +2,7 @@
 
 Asistente personal de finanzas basado en agente. Permite fotografiar facturas físicas o digitales y registrarlas en una base de datos SQLite local, usando la línea de comandos (CLI).
 
-Proyecto de la maestría MISIA (Cenfotec), curso IA distribuida.
+Proyecto con fines académicos.
 
 ## Descripción
 
@@ -41,20 +41,54 @@ Pendiente: pruebas de propiedad opcionales (Hypothesis) de varias secciones, eti
 
 Nota: con `mcp` 1.9.1 y pydantic 2.14.x la importación de `mcp` puede fallar (`eval_type_backport`). Si ocurre, fije una versión de pydantic compatible.
 
-## Requisitos
+## Requisitos de uso
 
 - Docker Desktop 4.38.0 o superior (recomendado para ejecutar)
+   https://www.docker.com/products/docker-desktop/
 - Python 3.10 o superior y `pip` (solo para la ejecución manual)
 - Una clave de OpenAI (`OPENAI_API_KEY`) o de Anthropic (`ANTHROPIC_API_KEY`) para el OCR
 - Node.js (opcional, solo para el inspector de MCP)
+- Si se ejecuta con IA local ver sección Ollama
+
+### Ollama (OCR con un modelo local)
+
+Para el OCR con un modelo local, `OCR_LLM_MODEL` solo admite `glm-ocr:latest` o `deepseek-ocr:latest`. `LLM_MODEL` con `ollama` no tiene esa restricción. El agente no llama a ningún LLM.
+
+1. Instale Ollama desde <https://ollama.com/download> (Windows, macOS o Linux). En Windows queda corriendo como servicio en `http://localhost:11434`. Compruébelo con `ollama --version`.
+2. Descargue el modelo:
+
+   ```powershell
+   ollama run  glm-ocr:latest        # ~2.2 GB
+   ollama run  deepseek-ocr:latest   # ~6.7 GB (opcional)
+   ```
+
+3. Configure el `.env`:
+
+   ```dotenv
+   OCR_LLM_PROVIDER=ollama
+   OCR_LLM_MODEL=glm-ocr:latest
+   ```
+   Para usar DeepSeek-OCR, ponga `OCR_LLM_MODEL=deepseek-ocr:latest`.
+
+4. Levante la API:
+   - Con Docker: `docker compose up -d --build`. `docker-compose.yml` ya define `OLLAMA_BASE_URL=http://host.docker.internal:11434/v1` en `api-pruebas` y `ocr-mcp`, porque dentro del contenedor `localhost` no es el host.
+   - Sin Docker: no hace falta `OLLAMA_BASE_URL`. El valor por defecto es `http://localhost:11434/v1`.
+
+Notas:
+
+- Ollama no acepta PDF, solo `.jpg`, `.jpeg` y `.png`.
+- Otro valor de `OCR_LLM_MODEL` con `ollama` falla con `ValueError`.
+- La imagen se reduce a 1280 px en su lado mayor antes de enviarla (`OLLAMA_OCR_MAX_LADO`, `0` = sin reducir). Así cabe en el contexto por defecto de Ollama (4096 tokens) y tarda menos. En CPU, una factura tarda cerca de 2 minutos. El tiempo máximo de espera es `OLLAMA_TIMEOUT` (por defecto 900 s).
+- `glm-ocr` no devuelve confianza y es un poco más limitado en las respuestas. Siempre revise los montos leídos.
 
 ## Ejecución
 
-Todos los comandos se ejecutan desde esta carpeta (`Backend`). Se recomienda levantar el proyecto con Docker por que es más rápido.
+Todos los comandos se ejecutan desde esta carpeta (`Backend`). Se recomienda levantar el proyecto con Docker para evitar pasos adicionales.
 
-Requisito: Docker Desktop 4.38.0 o superior.
+```cd /backend
+```
 
-**Paso 1. Crear el archivo `.env`** en esta carpeta con la clave del LLM (formato dotenv, ver más abajo):
+**Paso 1. Crear el archivo `.env`** en esta carpeta con la clave del LLM (ver ejemplo env_ejemplo.txt):
 
 ```dotenv
 OCR_LLM_PROVIDER=openai
@@ -63,7 +97,7 @@ OPENAI_API_KEY=tu-clave
 MCP_USER_ID=usuario_prueba
 SQLITE_JOURNAL_MODE=DELETE
 ```
-**Paso 2. Colocar las imágenes** de facturas en `facturas/`.
+**Paso 2. Opcional. Tomar una foto de una factura.**
 
 **Paso 3. Levantar todo el stack:**
 
@@ -71,21 +105,13 @@ SQLITE_JOURNAL_MODE=DELETE
 docker compose up --build
 ```
 
-**Paso 4. Abrir Swagger** en `http://127.0.0.1:8000/docs` y probar `/pipeline/run` o `/batch/run`.
+**Paso 4. Abrir Swagger** en `http://127.0.0.1:8000/docs` y probar `/facturas/analizar`.
 
-**Paso 5. Revisar resultados.** Las transacciones quedan en `data/facturas.db` y las trazas en `traces/`.
+**Paso 5. Revisar resultados.** Revisar las trazas en `traces/`, para ver la ejecución del agente.
 
-Para detener: `docker compose down`. Para usar el agente por CLI dentro de Docker (perfil `cli`, no arranca con `up`):
-
-```powershell
-docker compose run --rm gestor-facturas python -m agent.main /app/facturas/mi_factura.jpg
-```
+**Paso 6. Guardar.** Utilizar endpoint POST /Transacciones para guardar y GET /Transacciones para consultar desde `data/facturas.db`.
 
 #### Detalles de Docker
-
-```powershell
-docker compose up --build
-```
 
 Levanta los dos servidores MCP por **Streamable HTTP** y la API de pruebas con Swagger, todo con un solo comando:
 
@@ -96,25 +122,6 @@ Levanta los dos servidores MCP por **Streamable HTTP** y la API de pruebas con S
 | `ocr-mcp` | `http://127.0.0.1:8002/mcp` | MCP de OCR (`/health` para healthcheck). |
 
 Los servidores aceptan `--transport stdio|streamable-http`, `--host` y `--port` (o `MCP_TRANSPORT`, `MCP_HOST`, `MCP_PORT`); el valor por defecto es `stdio`.
-
-El compose monta `./data` (base de datos) en `/app/data`, `./facturas` en `/app/facturas` y `./traces` en `/app/traces`. Fija dentro del contenedor `DB_PATH`, `INVOICES_DIR`, `TRACES_DIR` y `SQLITE_JOURNAL_MODE=DELETE`; estos valores prevalecen sobre los del `.env`. Las demás variables (claves del LLM, `LLM_PROVIDER`, `LLM_MODEL`, `OCR_LLM_PROVIDER`, `OCR_LLM_MODEL`, `OLLAMA_BASE_URL`, `MCP_USER_ID`, `API_TEST_MODE`) se leen del archivo `.env`.
-
-El `.env` usa formato dotenv: una variable por línea, `NOMBRE=valor`, sin prefijo `$env:`, sin espacios alrededor de `=` y con los comentarios en líneas propias que empiezan con `#`. Ejemplo:
-
-```dotenv
-# LLM de extracción OCR y clave del proveedor
-OCR_LLM_PROVIDER=openai
-OCR_LLM_MODEL=gpt-4o
-OPENAI_API_KEY=tu-clave
-# LLM general (baseline y evaluación), independiente del OCR
-LLM_PROVIDER=anthropic
-LLM_MODEL=tu-modelo
-ANTHROPIC_API_KEY=tu-clave
-MCP_USER_ID=usuario_prueba
-SQLITE_JOURNAL_MODE=DELETE
-```
-Si el `.env` tiene sintaxis de PowerShell, Compose falla con `unexpected character "$" in variable name`.
-
 
 ### Endpoints
 
@@ -131,9 +138,6 @@ Si el `.env` tiene sintaxis de PowerShell, Compose falla con `unexpected charact
 | `GET /trazas/{trace_id}` | Traza completa, con datos sensibles redactados. |
 | `POST /test/reset` | Elimina las transacciones del usuario. Solo modo de pruebas. |
 | `POST /test/seed` | Inserta transacciones de prueba. Solo modo de pruebas. |
-
-No existen `/health`, `/config`, `/duplicados`, `POST /transacciones` ni `POST /validar` (sustituido por `POST /facturas/analizar`). Los endpoints `/test/*` responden 403 si `API_TEST_MODE` no es `true` (`TEST_MODE_DISABLED`) o si la base no está permitida (`TEST_DB_NOT_ALLOWED`).
-
 
 ### Alternativa: ejecución manual
 
@@ -178,17 +182,14 @@ Nota sobre `SQLITE_JOURNAL_MODE`: si no se define, SQLite usa `WAL`, que crea lo
 ```powershell
 python -m unittest discover -s tests -v
 ```
-
-También funciona `python -m pytest tests -v`. En PowerShell puede aparecer ruido de `RemoteException`. Es solo cosmético; lo importante es el `OK` final.
+También funciona `python -m pytest tests -v`. Para tener todo lo de los tests (`pytest`, `httpx` para `TestClient`, `PyYAML`) instale `pip install -r requirements-dev.txt`, que incluye `requirements.txt`.
 
 #### Paso 4. Levantar el servidor finanzas-mcp
 
 ```powershell
 python -m finanzas_mcp.server
 ```
-
 Para probarlo de forma interactiva con el inspector de MCP:
-
 ```powershell
 npx @modelcontextprotocol/inspector python -m finanzas_mcp.server
 ```
@@ -204,7 +205,6 @@ Los prompts de confirmación se muestran en pantalla y las respuestas se leen de
 Si se ejecuta sin ruta (`python -m agent.main`), el agente la pide por teclado cuando hay una terminal interactiva. Si no hay terminal, o si la respuesta queda vacía, imprime el uso con Docker y termina con código 64, sin iniciar los servidores MCP.
 
 Códigos de salida:
-
 | Código | Significado |
 |---|---|
 | 0 | Éxito. |
@@ -226,10 +226,6 @@ El veredicto es una heurística sobre el comportamiento del agente. Las trazas a
 
 | Variable | Descripción |
 |---|---|
-Hay dos configuraciones independientes, sin valores por defecto ni respaldo de una a la otra: si falta una variable, el componente falla al crearse y nombra la variable.
-
-| Variable | Descripción |
-|---|---|
 | `LLM_PROVIDER` | LLM general (`baseline/`, `eval/`). Valores: `openai`, `anthropic` u `ollama` (sin distinguir mayúsculas). Sin valor por defecto. |
 | `LLM_MODEL` | Modelo del LLM general. Sin valor por defecto. Cualquier valor no vacío, también con `ollama`. |
 | `OCR_LLM_PROVIDER` | LLM de extracción OCR (`ocr-mcp`, `api_pruebas`). Valores: `openai`, `anthropic` u `ollama`. Sin valor por defecto. |
@@ -237,45 +233,6 @@ Hay dos configuraciones independientes, sin valores por defecto ni respaldo de u
 | `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | Clave del proveedor elegido. `ollama` no la necesita (`OLLAMA_API_KEY` es opcional). |
 | `OLLAMA_BASE_URL` | Solo con `ollama`, en cualquiera de las dos configuraciones. Endpoint compatible con OpenAI. Si falta, se usa `http://localhost:11434/v1`. |
 
-### Ollama (OCR con un modelo local)
-
-Para el OCR con un modelo local, `OCR_LLM_MODEL` solo admite `glm-ocr:latest` o `deepseek-ocr:latest`. `LLM_MODEL` con `ollama` no tiene esa restricción. El agente no llama a ningún LLM.
-
-1. Instale Ollama desde <https://ollama.com/download> (Windows, macOS o Linux). En Windows queda corriendo como servicio en `http://localhost:11434`. Compruébelo con `ollama --version`.
-2. Descargue el modelo:
-
-   ```powershell
-   ollama pull glm-ocr:latest        # ~2.2 GB
-   ollama pull deepseek-ocr:latest   # ~6.7 GB (opcional)
-   ```
-
-3. Pruebe que el modelo responde (opcional; `ollama run` lo carga en memoria y abre un chat, salga con `/bye`):
-
-   ```powershell
-   ollama run glm-ocr:latest
-   ollama list                       # modelos instalados
-   ```
-
-4. Configure el `.env`:
-
-   ```dotenv
-   OCR_LLM_PROVIDER=ollama
-   OCR_LLM_MODEL=glm-ocr:latest
-   ```
-
-   Para usar DeepSeek-OCR, ponga `OCR_LLM_MODEL=deepseek-ocr:latest`.
-
-5. Levante la API:
-   - Con Docker: `docker compose up -d --build`. `docker-compose.yml` ya define `OLLAMA_BASE_URL=http://host.docker.internal:11434/v1` en `api-pruebas` y `ocr-mcp`, porque dentro del contenedor `localhost` no es el host.
-   - Sin Docker: no hace falta `OLLAMA_BASE_URL`. El valor por defecto es `http://localhost:11434/v1`.
-
-Notas:
-
-- Ollama no acepta PDF, solo `.jpg`, `.jpeg` y `.png`.
-- Otro valor de `OCR_LLM_MODEL` con `ollama` falla con `ValueError`.
-- La imagen se reduce a 1280 px en su lado mayor antes de enviarla (`OLLAMA_OCR_MAX_LADO`, `0` = sin reducir). Así cabe en el contexto por defecto de Ollama (4096 tokens) y tarda menos. En CPU, una factura tarda cerca de 2 minutos. El tiempo máximo de espera es `OLLAMA_TIMEOUT` (por defecto 900 s).
-- `glm-ocr` no devuelve confianzas. Por eso la API siempre agrega la advertencia "Confianza OCR baja". Tampoco elige `categoria`. Revise los montos, porque a veces los lee mal.
-- No hay dependencias nuevas: se usa `langchain-openai` contra el endpoint compatible con OpenAI de Ollama.
 
 ## API de pruebas (`api_pruebas`)
 
@@ -306,8 +263,6 @@ El host por defecto es `127.0.0.1`. Si se usa otro host, el lanzador imprime una
 | `API_TEST_DB_ALLOWLIST` | Bases o carpetas permitidas para `/test/*`, separadas por `;` o por el separador de rutas del sistema. Si se define, es la única regla. Si no, el nombre del archivo de la base debe contener `test` o `prueba`. |
 | `OCR_LLM_PROVIDER` / `OCR_LLM_MODEL` | Proveedor y modelo con visión para el OCR, sin valores por defecto (ver Proveedor de LLM). |
 | `MAX_IMAGE_BYTES` | Tamaño máximo de imagen subida a `/ocr`. Por defecto 10 MiB. |
-| `BATCH_MAX_IMAGES` | Máximo de imágenes por Batch, entre 1 y 100. Por defecto 100. |
-| `BATCH_TRACES_DIR` | Carpeta de resultados de Batch. Por defecto `<TRACES_DIR>/batch`. |
 
 ### Batch
 
@@ -349,9 +304,35 @@ curl http://127.0.0.1:8000/batch/<batch_id>
 
 Sin `auto_confirmar` ni respuestas guionadas, el pipeline no recibe confirmación y las imágenes válidas terminan como `user_rejection`. Para registrar, agregue `"auto_confirmar": true` o envíe `respuestas_por_defecto`.
 
-Ubicación de resultados: `traces/batch/<batch_id>/summary.json` (reporte del Batch) y una traza JSON por imagen en la misma carpeta. Las trazas también se consultan con `GET /trazas` y `GET /trazas/{trace_id}`.
+# Ejecución del benchmark on goldenset
+
+Estas pruebas requieren la instalación manual, no están disponibles para docker.
+
+Eval pone a prueba una comparativa de 50 facturas, una naive con ocr sin filtro, otra con un prompt y otra con la ejecución completa del agente. La prueba puede consumir 3 dolares si se realiza con un un agente, por lo que se recomienda instalar el ocr local del paso 'ollama' para bajar el costo a menos de un dolar.
+
+- baseline_naive: el modelo extrae y registra sin ninguna defensa.
+- baseline_prompt_guarded: el modelo extrae, pero con instrucciones en el prompt contra inyección.
+- arquitectura_mcp: la arquitectura propuesta, con servidores MCP, validación, política y confirmación humana (HITL).
+
+El comando ejecuta la prueba
+```bash
+python -m eval.benchmark
+```
+Los resultados de cada factura se gaurdan en resultados_generales y en 'tabla_comparativa', que contiene los resultados finales.
+
+Se pueden ejecutar pruebas más baratas y delimitadas.
+```bash
+python -m eval.benchmark --limite 2 --sistemas arquitectura_mcp --salida eval/resultados_corrida2
+```
+
+# Para cambios en golden set
+
+1. Incluir facturas en eval/golden_set/clean_manual/images
+2. Escribir manualmente en labels.csv y llenar los datos. Cada fila corresponde a una factura.
+3. Generar archivo de requisito para pruebas: "python -m eval.convertir_labels eval/labels.csv eval/golden_set/clean_manual/ground_truth.json"
 
 Limitaciones conocidas:
 
 - Un Batch interrumpido (por ejemplo, al caer el proceso) puede quedar sin `summary.json`. En ese caso no aparece en `GET /batch` ni en `GET /batch/{batch_id}`, aunque sus trazas existan.
 - Los Batches concurrentes comparten la misma base SQLite, por lo que la detección de duplicados entre ellos depende del orden de ejecución.
+- Ollama no acepta PDF, solo `.jpg`, `.jpeg` y `.png`.

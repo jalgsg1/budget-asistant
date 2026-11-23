@@ -1,0 +1,9 @@
+# Dependencias para desarrollo y tests (pip install -r requirements-dev.txt).
+# Incluye las de ejecución.
+-r requirements.txt
+
+pytest==9.2.0
+# Usada por fastapi.testclient (tests de la API). Hoy llega de forma transitiva.
+httpx==0.28.1
+# Usada por tests/test_preservation_image_path.py (lee docker-compose.yml).
+PyYAML==6.0.3
