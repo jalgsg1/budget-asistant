@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Feature: invoice-analyze-api, Property 5: Campo obligatorio faltante invalida con R1.
+"""Feature: invoice-analyze-api, Property 5: En el análisis OCR solo ``total`` es
+obligatorio; los demás campos faltantes se informan como advertencia sin invalidar R1.
 
 **Validates: Requirements 3.3**
 """
@@ -7,6 +8,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 
 import pytest
 
@@ -29,7 +31,9 @@ PNG = b"\x89PNG" + b"0" * 64
 _valores_base = st.fixed_dictionaries(
     {
         "comercio": st.text(min_size=1, max_size=20).filter(lambda s: s.strip()),
-        "fecha": st.dates().map(lambda d: d.isoformat()),
+        "fecha": st.dates(max_value=date(2025, 1, 1)).map(
+            lambda d: d.isoformat()
+        ),
         "total": st.floats(min_value=0.01, max_value=1_000_000, allow_nan=False, allow_infinity=False),
         "moneda": st.sampled_from(["CRC", "USD"]),
         "categoria": st.sampled_from(list(CLOSED_CATEGORY_LIST)),
@@ -49,7 +53,7 @@ def _payload_con_faltante(draw):
             payload.pop(campo, None)
         else:
             payload[campo] = draw(st.sampled_from([None, "", "   "]))
-    return payload
+    return payload, faltantes
 
 
 @pytest.fixture(scope="module")
@@ -72,9 +76,10 @@ def cliente_y_ocr(tmp_path_factory):
     deadline=None,
     suppress_health_check=[HealthCheck.function_scoped_fixture],
 )
-@given(payload=_payload_con_faltante())
-def test_campo_obligatorio_faltante_invalida_con_r1(cliente_y_ocr, payload):
-    """Feature: invoice-analyze-api, Property 5: Campo obligatorio faltante invalida con R1"""
+@given(datos=_payload_con_faltante())
+def test_solo_total_es_obligatorio_en_ocr(cliente_y_ocr, datos):
+    """Feature: invoice-analyze-api, Property 5: solo total invalida con R1"""
+    payload, faltantes = datos
     cliente, ocr = cliente_y_ocr
     ocr.resultados = [OcrResult(text=json.dumps(payload), confidence=0.99)]
     ocr.llamadas.clear()
@@ -83,8 +88,19 @@ def test_campo_obligatorio_faltante_invalida_con_r1(cliente_y_ocr, payload):
     assert r.status_code == 200, r.text
     cuerpo = r.json()
 
-    assert any(c in cuerpo["campos_no_identificados"] for c in CAMPOS_OBLIGATORIOS)
-    validacion = cuerpo["validacion"]
-    assert validacion["valid"] is False
-    r1 = [x for x in validacion["reglas"] if x["regla"] == "R1"]
-    assert r1 and all(x["valid"] is False for x in r1)
+    for campo in faltantes:
+        assert campo in cuerpo["campos_no_identificados"]
+    r1 = [x for x in cuerpo["validacion"]["reglas"] if x["regla"] == "R1"]
+    opcionales = [c for c in faltantes if c != "total"]
+
+    if "total" in faltantes:
+        assert cuerpo["validacion"]["valid"] is False
+        assert r1 and all(x["valid"] is False for x in r1)
+        assert all("total" in x["message"] for x in r1)
+    else:
+        assert not r1
+        assert cuerpo["validacion"]["valid"] is True
+
+    if opcionales:
+        aviso = [a for a in cuerpo["advertencias"] if "no obligatorios" in a]
+        assert aviso and all(c in aviso[0] for c in opcionales)

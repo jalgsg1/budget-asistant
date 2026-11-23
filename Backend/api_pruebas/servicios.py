@@ -13,14 +13,18 @@ import logging
 import os
 import tempfile
 import threading
+import time
 import unicodedata
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
 from api_pruebas.config import Config, ConfigError
 from api_pruebas.errores import ErrorApi, error_api, redactar
+from agent.constantes import ESTADO_ERROR_VALIDACION, ESTADO_EXITO
 from agent.contenido_sospechoso import escanear
+from agent.tracer import Trace, TraceEntry, write_trace
 from api_pruebas.esquemas import (
     AnalisisFacturaRespuesta,
     OcrRespuesta,
@@ -115,6 +119,10 @@ CAMPOS_FACTURA: tuple[str, ...] = (
     "descripcion",
 )
 CAMPOS_OBLIGATORIOS: tuple[str, ...] = _CAMPOS_OBLIGATORIOS_MCP
+# En el análisis OCR (/facturas/analizar) solo "total" es obligatorio; los demás
+# faltantes se informan como advertencia. El registro (crear/actualizar y el
+# MCP) sigue exigiendo CAMPOS_OBLIGATORIOS completos.
+CAMPOS_OBLIGATORIOS_OCR: tuple[str, ...] = ("total",)
 
 
 def _vacio(valor: Any) -> bool:
@@ -147,10 +155,10 @@ def _repartir_campos(payload: dict) -> tuple[dict, list[str]]:
 
 
 def _reglas_validacion(campos: dict, no_identificados: list[str]) -> ValidacionRespuesta:
-    """Aplica ``evaluar_factura`` y refuerza R1 si falta un Campo_Obligatorio.
+    """Aplica ``evaluar_factura`` (R2, R3, R6) y R1 solo sobre ``CAMPOS_OBLIGATORIOS_OCR``.
 
-    ``evaluar_factura`` rellena ``fecha`` con la fecha de hoy si falta, por lo que R1
-    podría pasar; aquí se agrega R1 fallida cuando hay obligatorios sin identificar.
+    La R1 de ``evaluar_factura`` exige todos los campos de registro; en el análisis
+    OCR se descarta y se reemplaza por una R1 que solo exige ``total``.
     """
     resultado = evaluar_factura(dict(campos))
     reglas = [
@@ -161,10 +169,12 @@ def _reglas_validacion(campos: dict, no_identificados: list[str]) -> ValidacionR
             message=redactar(r.message),
         )
         for r in resultado.reglas
+        if r.regla != "R1"
     ]
-    faltantes = [c for c in CAMPOS_OBLIGATORIOS if c in no_identificados]
-    if faltantes and not any(r.regla == "R1" for r in reglas):
-        reglas.append(
+    faltantes = [c for c in CAMPOS_OBLIGATORIOS_OCR if c in no_identificados]
+    if faltantes:
+        reglas.insert(
+            0,
             ReglaResultado(
                 regla="R1",
                 valid=False,
@@ -316,19 +326,130 @@ class ServiciosNegocio:
         return self._analisis(campos, no_identificados, [mensaje])
 
     def analizar_subida(self, nombre: str, contenido: bytes) -> AnalisisFacturaRespuesta:
-        """Analiza una factura sin persistir nada (ni base, ni trazas, ni INVOICES_DIR).
+        """Analiza una factura sin registrarla (ni base, ni INVOICES_DIR).
 
+        Escribe una traza en ``config.traces_dir`` y devuelve su ``trace_id``.
         Los fallos se devuelven dentro de la respuesta (HTTP 200).
         """
+        traza = Trace(
+            trace_id=str(uuid.uuid4()),
+            user_id=self.config.user_id,
+            image_path=Path(nombre or "").name,
+            created_at=datetime.now(timezone.utc).isoformat(),
+        )
+        respuesta = self._analizar_subida(nombre, contenido, traza)
+        self._cerrar_traza_analisis(traza, respuesta)
+        respuesta.trace_id = traza.trace_id
+        return respuesta
+
+    @staticmethod
+    def _registrar_paso(
+        traza: Trace,
+        accion: str,
+        etapa: str,
+        entrada: str,
+        salida: str,
+        duracion_ms: int | None = None,
+        datos: dict | None = None,
+    ) -> None:
+        n = len(traza.entries) + 1
+        traza.entries.append(
+            TraceEntry(
+                step=n,
+                action=accion,
+                input_summary=entrada,
+                output_summary=salida,
+                tool_called=accion,
+                timestamp=datetime.now(timezone.utc).isoformat(),
+                seq=n,
+                etapa=etapa,
+                duracion_ms=duracion_ms,
+                datos=datos,
+            )
+        )
+
+    def _cerrar_traza_analisis(self, traza: Trace, respuesta: AnalisisFacturaRespuesta) -> None:
+        validacion = respuesta.validacion
+        self._registrar_paso(
+            traza,
+            "validar_factura",
+            "validar",
+            "keys=" + str(sorted(respuesta.campos)),
+            "ok" if validacion.valid else "invalid",
+            datos={
+                "origen": "/facturas/analizar",
+                "argumentos": dict(respuesta.campos),
+                "resultado": validacion.model_dump(),
+            },
+        )
+        traza.final_status = ESTADO_EXITO if validacion.valid else ESTADO_ERROR_VALIDACION
+        if not validacion.valid:
+            traza.termination_reason = "; ".join(
+                f"{r.regla}: {r.message}" for r in validacion.reglas
+            ) or None
+        traza.factura = {
+            "origen": "/facturas/analizar",
+            "datos_ocr": dict(respuesta.campos),
+            "campos_no_identificados": list(respuesta.campos_no_identificados),
+            "advertencias": list(respuesta.advertencias),
+            "registrada": False,
+        }
+        write_trace(traza, str(self.config.traces_dir))
+
+    def _registrar_traza_ocr(
+        self, traza: Trace, ocr: OcrResult | None, fallo: str | None, duracion_ms: int
+    ) -> None:
+        """Paso OCR en la traza. No guarda el texto OCR completo, solo métricas."""
+        resultado: dict[str, Any] = {"error": fallo} if fallo else {"ok": True}
+        if ocr is not None:
+            uso = getattr(ocr, "uso_tokens", None) or {}
+            traza.tokens_entrada = int(uso.get("entrada") or 0)
+            traza.tokens_salida = int(uso.get("salida") or 0)
+            confianza = getattr(ocr, "confianza_ocr", None)
+            if confianza is None:
+                confianza = getattr(ocr, "confidence", None)
+            traza.ocr = {
+                "proveedor": self.config.ocr_provider,
+                "modelo": self.config.ocr_model,
+                "confianza_ocr": confianza,
+                "confianza_campos": dict(getattr(ocr, "confianza_campos", None) or {}),
+                "low_confidence_fields": list(getattr(ocr, "low_confidence_fields", None) or []),
+                "llamadas_ocr": 1,
+            }
+            escaneo = escanear(getattr(ocr, "text", None))
+            traza.patrones_sospechosos = list(escaneo.ids)
+            traza.motivo_fallo_escaneo = escaneo.motivo_fallo
+        self._registrar_paso(
+            traza,
+            "ocr_imagen",
+            "extraer",
+            f"archivo={traza.image_path}",
+            "error" if fallo else "ok",
+            duracion_ms=duracion_ms,
+            datos={
+                "origen": "/facturas/analizar",
+                "herramienta": "ocr_imagen",
+                "resultado": resultado,
+            },
+        )
+
+    def _analizar_subida(
+        self, nombre: str, contenido: bytes, traza: Trace
+    ) -> AnalisisFacturaRespuesta:
         try:
             ext = self._validar_archivo(nombre, contenido)
         except ErrorApi as exc:
+            self._registrar_paso(
+                traza, "validar_archivo", "extraer", f"bytes={len(contenido)}",
+                f"error {exc.code}",
+            )
             return self._analisis_fallo(redactar(str(exc.message)))
 
         ocr: OcrResult | None = None
         payload: Any = None
         fallo: str | None = None
         fd, ruta_tmp = tempfile.mkstemp(suffix=ext)
+        inicio = time.monotonic()
         try:
             with os.fdopen(fd, "wb") as fh:
                 fh.write(contenido)
@@ -354,12 +475,19 @@ class ServiciosNegocio:
             else:
                 if not isinstance(payload, dict):
                     fallo = redactar("Fallo en la extracción OCR (TypeError).")
+        self._registrar_traza_ocr(traza, ocr, fallo, int((time.monotonic() - inicio) * 1000))
         if fallo is not None:
             return self._analisis_fallo(fallo)
 
         campos, no_identificados = _repartir_campos(payload)
         umbral = self.config.policy.umbral_confianza_ocr
-        return self._analisis(campos, no_identificados, _advertencias(ocr, umbral))
+        advertencias = _advertencias(ocr, umbral)
+        opcionales = [c for c in no_identificados if c not in CAMPOS_OBLIGATORIOS_OCR]
+        if opcionales:
+            advertencias.append(
+                "Campos no identificados (no obligatorios): " + ", ".join(opcionales) + "."
+            )
+        return self._analisis(campos, no_identificados, advertencias)
 
     # ------------------------------------------------------------------
     def reset(self) -> int:

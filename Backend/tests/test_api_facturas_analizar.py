@@ -23,7 +23,7 @@ from tests._dobles import FakeOcr
 
 BACKEND = Path(__file__).resolve().parents[1]
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 64
-CLAVES = {"campos", "campos_no_identificados", "validacion", "advertencias"}
+CLAVES = {"campos", "campos_no_identificados", "validacion", "advertencias", "trace_id"}
 
 
 @pytest.fixture()

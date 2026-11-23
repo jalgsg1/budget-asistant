@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Feature: invoice-analyze-api, Property 11: Análisis sin efectos secundarios.
+"""Feature: invoice-analyze-api, Property 11: El análisis no registra datos
+(ni base ni trazas de batch) y escribe una traza por llamada en TRACES_DIR.
 
 **Validates: Requirements 6.1, 6.2, 6.3**
 """
@@ -118,6 +119,19 @@ def test_analisis_sin_efectos_secundarios(entorno, texto, confianza, n):
         respuestas.append(r.json())
 
     assert _filas(rutas["db"]) == filas_antes
-    assert _contenido(rutas["traces"]) == traces_antes
     assert _contenido(rutas["batch"]) == batch_antes
-    assert all(resp == respuestas[0] for resp in respuestas)
+
+    # Cada análisis escribe exactamente una traza nueva, consultable por /trazas.
+    traces_despues = _contenido(rutas["traces"])
+    assert all(traces_despues.get(k) == v for k, v in traces_antes.items())
+    nuevas = [k for k in traces_despues if k not in traces_antes]
+    assert len(nuevas) == n
+    ids = [resp["trace_id"] for resp in respuestas]
+    assert len(set(ids)) == n
+    for trace_id in ids:
+        traza = cliente.get(f"/trazas/{trace_id}")
+        assert traza.status_code == 200, traza.text
+        assert traza.json()["user_id"] == "usuario_test"
+
+    sin_id = [{k: v for k, v in resp.items() if k != "trace_id"} for resp in respuestas]
+    assert all(resp == sin_id[0] for resp in sin_id)

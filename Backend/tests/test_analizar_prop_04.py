@@ -21,8 +21,8 @@ from hypothesis import HealthCheck, given, settings, strategies as st
 
 from finanzas_mcp.business.categorias import CLOSED_CATEGORY_LIST
 from finanzas_mcp.business.factura import evaluar_factura
-from finanzas_mcp.constantes import CAMPOS_OBLIGATORIOS
 from finanzas_mcp.models import OcrResult
+from api_pruebas.servicios import CAMPOS_OBLIGATORIOS_OCR
 from tests._dobles import FakeOcr
 
 PNG = b"\x89PNG" + b"0" * 64
@@ -94,10 +94,13 @@ def test_validacion_refleja_evaluar_factura(cliente_y_ocr, payload):
     assert r.status_code == 200, r.text
     cuerpo = r.json()
     campos = cuerpo["campos"]
-    faltan_obligatorios = any(c in cuerpo["campos_no_identificados"] for c in CAMPOS_OBLIGATORIOS)
+    faltan_obligatorios = any(
+        c in cuerpo["campos_no_identificados"] for c in CAMPOS_OBLIGATORIOS_OCR
+    )
 
+    # En el análisis OCR la R1 de evaluar_factura se reemplaza por la de total.
     esperado = evaluar_factura(dict(campos))
-    fallidas = {(x.regla, x.code) for x in esperado.reglas}
+    fallidas = {(x.regla, x.code) for x in esperado.reglas if x.regla != "R1"}
 
     validacion = cuerpo["validacion"]
     assert validacion["valid"] is not (bool(fallidas) or faltan_obligatorios)

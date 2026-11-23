@@ -18,6 +18,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -49,17 +50,43 @@ _SYSTEM_PROMPT = (
     "  categoria  - string or null: expense category; use EXACTLY one of: "
     + ", ".join(CATEGORIAS_CERRADAS)
     + " (null if none fits)\n"
-    "  descripcion - string or null: brief description of the purchase\n"
+    "  descripcion - string or null: brief description of the purchase is usually in mid\n"
     "In addition, include a 'confidence' object whose keys are those same "
     "field names and whose values are floats from 0.0 to 1.0 representing "
     "how confident you are in each extracted value (0.0 = not found / "
     "unreadable, 1.0 = fully confident).\n"
     "Example output skeleton (do NOT copy these values):\n"
-    '{"comercio":"...", "fecha":"...", "total":..., "moneda":"...", '
+    '{"comercio":"...", "fecha":"...", "total":..., "moneda":"CRC", '
     '"subtotal":..., "iva":..., "categoria":"...", "descripcion":"...", '
     '"confidence":{"comercio":0.95,"fecha":0.9,"total":0.99,"moneda":0.9,'
     '"subtotal":0.8,"iva":0.8,"categoria":0.6,"descripcion":0.7}}'
 )
+
+# GLM-OCR solo acepta prompts de "Text Recognition:" o de extracción con un
+# esquema JSON estricto precedido por esta frase fija (ver model card de
+# zai-org/GLM-OCR). No sigue instrucciones en lenguaje natural ni devuelve
+# confianzas, así que con este prompt la confianza queda en 0 (advertencia).
+_PROMPT_GLM_OCR = "请按下列JSON格式输出图中信息:\n" + json.dumps(
+    {
+        "comercio": "",
+        "fecha": "",
+        "total": "",
+        "moneda": "",
+        "subtotal": "",
+        "iva": "",
+        "descripcion": "",
+    },
+    ensure_ascii=False,
+    indent=2,
+)
+
+# Lado máximo (px) de la imagen enviada a Ollama. Una factura de 1654x2339 ocupa
+# ~4100 tokens: excede el contexto por defecto de Ollama (4096) y en CPU tarda
+# varios minutos. Configurable con OLLAMA_OCR_MAX_LADO (0 = sin reducir).
+_OLLAMA_MAX_LADO_POR_DEFECTO = 1280
+# GLM-OCR repite el bloque ```json ... ``` hasta agotar max_tokens; se corta
+# la generación al empezar la segunda copia.
+_OLLAMA_STOP: list[str] = ["```\n```"]
 
 # Fields that are considered required for overall confidence computation.
 _REQUIRED_FIELDS: list[str] = ["comercio", "fecha", "total", "moneda"]
@@ -129,6 +156,93 @@ def resolver_config_ocr(
 # Client
 # ---------------------------------------------------------------------------
 
+_MONEDAS: dict[str, str] = {
+    "USD": "USD", "US$": "USD", "$": "USD", "DOLAR": "USD", "DOLARES": "USD",
+    "DÓLAR": "USD", "DÓLARES": "USD",
+    "CRC": "CRC", "₡": "CRC", "¢": "CRC", "COLON": "CRC", "COLONES": "CRC",
+    "COLÓN": "CRC",
+}
+
+
+def _a_numero(valor: Any) -> float | None:
+    """'$73,76' -> 73.76; '1.234,56' -> 1234.56; '10%' -> None (es una tasa)."""
+    if valor is None or isinstance(valor, bool):
+        return None
+    if isinstance(valor, (int, float)):
+        return float(valor)
+    texto = str(valor).strip()
+    if not texto or "%" in texto:
+        return None
+    limpio = re.sub(r"[^\d,.\-]", "", texto)
+    if not re.search(r"\d", limpio):
+        return None
+    if "," in limpio and "." in limpio:
+        if limpio.rfind(",") > limpio.rfind("."):
+            limpio = limpio.replace(".", "").replace(",", ".")
+        else:
+            limpio = limpio.replace(",", "")
+    elif "," in limpio:
+        partes = limpio.split(",")
+        if len(partes) == 2 and 1 <= len(partes[1]) <= 2:
+            limpio = limpio.replace(",", ".")
+        else:
+            limpio = limpio.replace(",", "")
+    elif limpio.count(".") > 1:
+        limpio = limpio.replace(".", "")
+    try:
+        return float(limpio)
+    except ValueError:
+        return None
+
+
+def _a_moneda(valor: Any, *pistas: Any) -> str | None:
+    """Código CRC/USD a partir del campo moneda o de los símbolos en los montos."""
+    for candidato in (valor, *pistas):
+        if candidato is None or isinstance(candidato, (int, float)):
+            continue
+        texto = str(candidato).strip().upper()
+        if texto in _MONEDAS:
+            return _MONEDAS[texto]
+        for simbolo, codigo in (("US$", "USD"), ("USD", "USD"), ("CRC", "CRC"),
+                                ("₡", "CRC"), ("¢", "CRC"), ("$", "USD")):
+            if simbolo in texto:
+                return codigo
+    if valor is None or str(valor).strip() == "":
+        return None
+    return str(valor).strip().upper()
+
+
+def _a_fecha(valor: Any) -> str | None:
+    """Fecha a YYYY-MM-DD; formatos numéricos se leen como día/mes/año."""
+    if valor is None:
+        return None
+    texto = str(valor).strip()
+    if not texto:
+        return None
+    from datetime import datetime
+
+    for formato in ("%Y-%m-%d", "%Y/%m/%d", "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y",
+                    "%d/%m/%y", "%d-%m-%y"):
+        try:
+            return datetime.strptime(texto, formato).date().isoformat()
+        except ValueError:
+            continue
+    return texto  # se deja tal cual; la validación de fecha lo reportará
+
+
+def normalizar_campos(data: dict[str, Any]) -> dict[str, Any]:
+    """Normaliza la salida de modelos OCR locales (montos como texto, '$', d/m/a)."""
+    datos = {k: (None if isinstance(v, str) and not v.strip() else v) for k, v in data.items()}
+    moneda = _a_moneda(datos.get("moneda"), datos.get("total"), datos.get("subtotal"))
+    for campo in ("total", "subtotal", "iva"):
+        if campo in datos:
+            datos[campo] = _a_numero(datos[campo])
+    datos["moneda"] = moneda
+    if "fecha" in datos:
+        datos["fecha"] = _a_fecha(datos["fecha"])
+    return datos
+
+
 class OcrClient:
     """Wraps a vision LLM call to extract structured data from an invoice image.
 
@@ -184,7 +298,11 @@ class OcrClient:
                 temperature=0 if temperature is None else temperature,
                 api_key=resolved_key,  # type: ignore[arg-type]
                 base_url=resolver_url_ollama(os.environ),
-                max_tokens=1024,
+                max_tokens=512,
+                # En CPU una factura puede tardar minutos; el default de openai
+                # (600 s con reintentos) ocultaría el error real.
+                timeout=float(os.environ.get("OLLAMA_TIMEOUT", "900")),
+                max_retries=0,
             )
         else:
             from langchain_openai import ChatOpenAI  # import diferido
@@ -233,8 +351,11 @@ class OcrClient:
             raise FileNotFoundError(f"Image file not found: {image_path}")
 
         print(f"[ocr_client] Reading image: {path.name}", file=sys.stderr)
-        image_data = self._encode_image(path)
         mime_type = self._mime_type(path)
+        if self._provider == "ollama" and mime_type != "application/pdf":
+            image_data, mime_type = self._encode_image_reducida(path, mime_type)
+        else:
+            image_data = self._encode_image(path)
 
         print(
             f"[ocr_client] Sending {len(image_data)} base64 chars to {self._model}",
@@ -249,7 +370,7 @@ class OcrClient:
             # en lugar de devolver confianza 0, que se confundiría con un rechazo válido.
             raise ValueError("La respuesta del LLM no es un JSON válido.")
 
-        resultado = self._parse_response(raw_response)
+        resultado = self._parse_response(raw_response, normalizar=self._provider == "ollama")
         resultado.uso_tokens = dict(self._ultimo_uso)
         return resultado
 
@@ -262,6 +383,34 @@ class OcrClient:
         """Return the image content as a base64-encoded ASCII string."""
         with open(path, "rb") as fh:
             return base64.standard_b64encode(fh.read()).decode("ascii")
+
+    @staticmethod
+    def _encode_image_reducida(path: Path, mime_type: str) -> tuple[str, str]:
+        """Base64 de la imagen reducida a OLLAMA_OCR_MAX_LADO px (lado mayor)."""
+        try:
+            max_lado = int(os.environ.get("OLLAMA_OCR_MAX_LADO", _OLLAMA_MAX_LADO_POR_DEFECTO))
+        except ValueError:
+            max_lado = _OLLAMA_MAX_LADO_POR_DEFECTO
+        if max_lado <= 0:
+            return OcrClient._encode_image(path), mime_type
+        try:
+            import io
+
+            from PIL import Image
+
+            with Image.open(path) as img:
+                if max(img.size) <= max_lado:
+                    return OcrClient._encode_image(path), mime_type
+                img.thumbnail((max_lado, max_lado))
+                buf = io.BytesIO()
+                if img.mode not in ("RGB", "L"):
+                    img = img.convert("RGB")
+                img.save(buf, format="JPEG", quality=90)
+            print(f"[ocr_client] Image resized to {img.size}", file=sys.stderr)
+            return base64.standard_b64encode(buf.getvalue()).decode("ascii"), "image/jpeg"
+        except Exception as exc:  # noqa: BLE001 - se envía la original
+            print(f"[ocr_client] WARNING: no se pudo reducir la imagen ({exc})", file=sys.stderr)
+            return OcrClient._encode_image(path), mime_type
 
     @staticmethod
     def _mime_type(path: Path) -> str:
@@ -296,9 +445,16 @@ class OcrClient:
                     "detail": "high",
                 },
             }
-        message = HumanMessage(content=[{"type": "text", "text": _SYSTEM_PROMPT}, media])
+        if self._provider == "ollama" and self._model.startswith("glm-ocr"):
+            prompt = _PROMPT_GLM_OCR
+        else:
+            prompt = _SYSTEM_PROMPT
+        message = HumanMessage(content=[{"type": "text", "text": prompt}, media])
         self._ultimo_uso = {"entrada": 0, "salida": 0}
-        response = self._llm.invoke([message])
+        if self._provider == "ollama":
+            response = self._llm.invoke([message], stop=_OLLAMA_STOP)
+        else:
+            response = self._llm.invoke([message])
         uso = getattr(response, "usage_metadata", None)
         if isinstance(uso, dict):
             try:
@@ -344,10 +500,18 @@ class OcrClient:
         try:
             data = json.loads(cleaned)
         except json.JSONDecodeError:
-            return None
+            # Modelos locales pueden añadir texto o repetir el bloque JSON:
+            # se toma el primer objeto JSON completo.
+            inicio = cleaned.find("{")
+            if inicio < 0:
+                return None
+            try:
+                data, _ = json.JSONDecoder().raw_decode(cleaned[inicio:])
+            except json.JSONDecodeError:
+                return None
         return data if isinstance(data, dict) else None
 
-    def _parse_response(self, raw: str) -> OcrResult:
+    def _parse_response(self, raw: str, normalizar: bool = False) -> OcrResult:
         """Parse the LLM JSON response into an ``OcrResult``.
 
         The function is tolerant of minor formatting issues (e.g. markdown
@@ -373,6 +537,8 @@ class OcrClient:
         # Extract the per-field confidence map (default to 0.0 for missing entries)
         confidence_map: dict[str, float] = {}
         raw_conf = data.pop("confidence", {})
+        if normalizar:
+            data = normalizar_campos(data)
         confianza_global, confianza_campos, _ = calcular_confianzas(data, raw_conf)
         if isinstance(raw_conf, dict):
             for k, v in raw_conf.items():

@@ -2,8 +2,8 @@
 """Feature: invoice-analyze-api, Property 3: Forma de la respuesta de análisis.
 
 Para cualquier archivo válido, inválido o con OCR fallido, la respuesta es HTTP 200
-con exactamente las claves ``campos``, ``campos_no_identificados``, ``validacion``
-y ``advertencias``; ``validacion`` tiene ``valid`` y ``reglas`` y cada regla tiene
+con exactamente las claves ``campos``, ``campos_no_identificados``, ``validacion``,
+``advertencias`` y ``trace_id``; ``validacion`` tiene ``valid`` y ``reglas`` y cada regla tiene
 ``regla``, ``valid``, ``code`` y ``message``; ``advertencias`` es lista de cadenas.
 
 **Validates: Requirements 1.3, 3.1, 4.1**
@@ -26,7 +26,9 @@ except Exception as exc:  # noqa: BLE001
 from finanzas_mcp.models import OcrResult
 from tests._dobles import FakeOcr
 
-CLAVES_RESPUESTA = {"campos", "campos_no_identificados", "validacion", "advertencias"}
+CLAVES_RESPUESTA = {
+    "campos", "campos_no_identificados", "validacion", "advertencias", "trace_id",
+}
 CLAVES_REGLA = {"regla", "valid", "code", "message"}
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 64
@@ -112,3 +114,4 @@ def test_forma_de_la_respuesta(cliente_y_ocr, archivo, resultado):
         assert set(regla) == CLAVES_REGLA
     assert isinstance(cuerpo["advertencias"], list)
     assert all(isinstance(a, str) for a in cuerpo["advertencias"])
+    assert isinstance(cuerpo["trace_id"], str) and cuerpo["trace_id"]

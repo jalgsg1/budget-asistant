@@ -89,12 +89,14 @@ class ValidacionRespuesta(BaseModel):
 
 
 class AnalisisFacturaRespuesta(BaseModel):
-    """Resultado de POST /facturas/analizar (no registra nada)."""
+    """Resultado de POST /facturas/analizar (no registra la transacción)."""
 
     campos: dict[str, Union[str, float]] = Field(default_factory=dict)
     campos_no_identificados: list[str] = Field(default_factory=list)
     validacion: ValidacionRespuesta
     advertencias: list[str] = Field(default_factory=list)
+    # Traza escrita en TRACES_DIR; se consulta con GET /trazas/{trace_id}.
+    trace_id: Optional[str] = None
 
 
 class OcrRespuesta(BaseModel):

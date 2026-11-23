@@ -31,19 +31,25 @@ services:
       - "127.0.0.1:8001:8001"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8001/health', timeout=3)"]
-      interval: 5s
+      interval: 60s
       timeout: 5s
       retries: 12
 
   # Servidor MCP ocr-mcp por Streamable HTTP: http://127.0.0.1:8002/mcp
   ocr-mcp:
     <<: *comun
+    environment:
+      <<: *comun-env
+      # Ollama corre en el host: dentro del contenedor "localhost" no lo alcanza.
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434/v1}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     command: ["python", "-m", "ocr_mcp.server", "--transport", "streamable-http", "--host", "0.0.0.0", "--port", "8002"]
     ports:
       - "127.0.0.1:8002:8002"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8002/health', timeout=3)"]
-      interval: 5s
+      interval: 60s
       timeout: 5s
       retries: 12
 
@@ -57,6 +63,10 @@ services:
       API_TEST_MODE: ${API_TEST_MODE:-false}
       FINANZAS_MCP_URL: http://finanzas-mcp:8001/mcp
       OCR_MCP_URL: http://ocr-mcp:8002/mcp
+      # /facturas/analizar ejecuta el OCR en este contenedor; Ollama corre en el host.
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434/v1}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       finanzas-mcp:
         condition: service_healthy
