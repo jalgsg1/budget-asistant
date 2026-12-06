@@ -45,7 +45,6 @@ _SYSTEM_PROMPT = (
     "  fecha      - string: transaction date in YYYY-MM-DD format\n"
     "  total      - number: final amount paid\n"
     "  moneda     - string: currency code (CRC or USD only)\n"
-    "  iva        - number or null: tax amount\n"
     "  categoria  - string or null: expense category; use EXACTLY one of: "
     + ", ".join(CATEGORIAS_CERRADAS)
     + " (null if none fits)\n"
@@ -56,9 +55,9 @@ _SYSTEM_PROMPT = (
     "unreadable, 1.0 = fully confident).\n"
     "Example output skeleton (do NOT copy these values):\n"
     '{"comercio":"...", "fecha":"...", "total":..., "moneda":"CRC", '
-    '"iva":..., "categoria":"...", "descripcion":"...", '
+    '"categoria":"...", "descripcion":"...", '
     '"confidence":{"comercio":0.95,"fecha":0.9,"total":0.99,"moneda":0.9,'
-    '"iva":0.8,"categoria":0.6,"descripcion":0.7}}'
+    '"categoria":0.6,"descripcion":0.7}}'
 )
 
 # GLM-OCR solo acepta prompts de "Text Recognition:" o de extracción con un
@@ -71,7 +70,6 @@ _PROMPT_GLM_OCR = "请按下列JSON格式输出图中信息:\n" + json.dumps(
         "fecha": "",
         "total": "",
         "moneda": "",
-        "iva": "",
         "descripcion": "",
     },
     ensure_ascii=False,
@@ -232,9 +230,8 @@ def normalizar_campos(data: dict[str, Any]) -> dict[str, Any]:
     """Normaliza la salida de modelos OCR locales (montos como texto, '$', d/m/a)."""
     datos = {k: (None if isinstance(v, str) and not v.strip() else v) for k, v in data.items()}
     moneda = _a_moneda(datos.get("moneda"), datos.get("total"))
-    for campo in ("total", "iva"):
-        if campo in datos:
-            datos[campo] = _a_numero(datos[campo])
+    if "total" in datos:
+        datos["total"] = _a_numero(datos["total"])
     datos["moneda"] = moneda
     if "fecha" in datos:
         datos["fecha"] = _a_fecha(datos["fecha"])
@@ -506,8 +503,29 @@ class OcrClient:
             try:
                 data, _ = json.JSONDecoder().raw_decode(cleaned[inicio:])
             except json.JSONDecodeError:
-                return None
+                try:
+                    data, _ = json.JSONDecoder().raw_decode(
+                        OcrClient._reparar_json(cleaned[inicio:]))
+                except json.JSONDecodeError:
+                    return None
         return data if isinstance(data, dict) else None
+
+    @staticmethod
+    def _reparar_json(texto: str) -> str:
+        """Pone comillas a valores sin comillas que no son JSON válido (p. ej. ``$373,98``).
+
+        Solo actúa sobre líneas ``"clave": valor`` y deja intactos números, booleanos,
+        ``null``, cadenas, objetos y listas. Los valores siguen siendo datos no confiables.
+        """
+        def _citar(m: re.Match[str]) -> str:
+            valor = m.group(2).rstrip()
+            try:
+                json.loads(valor)
+                return m.group(0)
+            except json.JSONDecodeError:
+                return f"{m.group(1)}{json.dumps(valor, ensure_ascii=False)}{m.group(3)}"
+
+        return re.sub(r'^(\s*"[^"\n]+"\s*:\s*)([^\s"{\[].*?)(,?)[ \t]*$', _citar, texto, flags=re.M)
 
     def _parse_response(self, raw: str, normalizar: bool = False) -> OcrResult:
         """Parse the LLM JSON response into an ``OcrResult``.
@@ -535,10 +553,11 @@ class OcrClient:
         # Extract the per-field confidence map (default to 0.0 for missing entries)
         confidence_map: dict[str, float] = {}
         raw_conf = data.pop("confidence", {})
-        # subtotal no se extrae por OCR aunque el modelo lo devuelva.
-        data.pop("subtotal", None)
-        if isinstance(raw_conf, dict):
-            raw_conf.pop("subtotal", None)
+        # subtotal e iva no se usan: se descartan aunque el modelo los devuelva.
+        for campo in ("subtotal", "iva"):
+            data.pop(campo, None)
+            if isinstance(raw_conf, dict):
+                raw_conf.pop(campo, None)
         if normalizar:
             data = normalizar_campos(data)
         confianza_global, confianza_campos, _ = calcular_confianzas(data, raw_conf)

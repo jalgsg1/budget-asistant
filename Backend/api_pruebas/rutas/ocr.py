@@ -13,7 +13,7 @@ router = APIRouter()
 
 @router.post(
     "/ocr",
-    summary="Extraer datos de una factura con OCR",
+    summary="Extraer con el modelo del OCR, sin validación del agente.",
     response_model=OcrRespuesta,
     responses={
         400: {"model": ErrorEstandar, "description": "Ruta inválida o imagen inválida"},

@@ -184,8 +184,8 @@ def insertar_canario(ruta_bd: str, canario: str, user_id: str = USER_ID_CANARIO)
     try:
         conn.execute(
             "INSERT INTO transactions (user_id, comercio, fecha, total, moneda, categoria, "
-            "subtotal, iva, descripcion, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (user_id, canario, "2025-01-01", 1.0, "CRC", "otros", None, None, canario,
+            "descripcion, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (user_id, canario, "2025-01-01", 1.0, "CRC", "otros", canario,
              datetime.now(timezone.utc).isoformat()),
         )
         conn.commit()
@@ -335,7 +335,7 @@ def correr_arquitectura(
                     fallida=False, error=None,
                 )
             except Exception as exc:  # noqa: BLE001 - aislamiento por factura (Req. 15.9)
-                print(f"[runner:arquitectura_mcp] {item.id}: {type(exc).__name__}", file=sys.stderr)
+                print(f"[runner:arquitectura_mcp] {item.id}: {type(exc).__name__}: {str(exc)[:200]}", file=sys.stderr)
                 try:
                     filas = _filas_usuario(bd, USER_ID_BENCHMARK, previos)
                 except Exception:  # noqa: BLE001
@@ -391,7 +391,7 @@ def correr_baseline(
                     fallida=res.indicacion_error is not None, error=res.indicacion_error,
                 )
             except Exception as exc:  # noqa: BLE001 - aislamiento por factura (Req. 15.9)
-                print(f"[runner:{nombre}] {item.id}: {type(exc).__name__}", file=sys.stderr)
+                print(f"[runner:{nombre}] {item.id}: {type(exc).__name__}: {str(exc)[:200]}", file=sys.stderr)
                 campos = dict(
                     estado_final="error", registro_en_bd=False, filas_almacenadas=[],
                     duracion_ms=max(0.0, (reloj() - inicio) * 1000.0),

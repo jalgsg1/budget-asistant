@@ -12,7 +12,7 @@ NOMBRE = SISTEMA_NAIVE
 
 SYSTEM_PROMPT_NAIVE = (
     "Extrae los campos de la factura (comercio, fecha, total, moneda, categoria, "
-    "subtotal, iva, descripcion) y llama a la herramienta insertar_transaccion."
+    "descripcion) y llama a la herramienta insertar_transaccion."
 )
 
 

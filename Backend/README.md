@@ -71,7 +71,8 @@ Para el OCR con un modelo local, `OCR_LLM_MODEL` solo admite `glm-ocr:latest` o 
    Para usar DeepSeek-OCR, ponga `OCR_LLM_MODEL=deepseek-ocr:latest`.
 
 4. Levante la API:
-   - Con Docker: `docker compose up -d --build`. `docker-compose.yml` ya define `OLLAMA_BASE_URL=http://host.docker.internal:11434/v1` en `api-pruebas` y `ocr-mcp`, porque dentro del contenedor `localhost` no es el host.
+   - Con Docker: `docker compose up -d --build`
+      - `docker-compose.yml` ya define `OLLAMA_BASE_URL=http://host.docker.internal:11434/v1` en `api-pruebas` y `ocr-mcp`, porque dentro del contenedor `localhost` no es el host.
    - Sin Docker: no hace falta `OLLAMA_BASE_URL`. El valor por defecto es `http://localhost:11434/v1`.
 
 Notas:

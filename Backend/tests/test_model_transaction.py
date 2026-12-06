@@ -18,8 +18,6 @@ CREATE TABLE transactions (
     total REAL NOT NULL,
     moneda TEXT NOT NULL,
     categoria TEXT NOT NULL,
-    subtotal REAL,
-    iva REAL,
     descripcion TEXT,
     created_at TEXT NOT NULL
 )
@@ -40,8 +38,6 @@ _transacciones = st.builds(
     moneda=_texto,
     categoria=_texto,
     created_at=_texto,
-    subtotal=st.none() | _monto,
-    iva=st.none() | _monto,
     descripcion=st.none() | _texto,
     id=st.none() | st.integers(min_value=1, max_value=2**62),
 )

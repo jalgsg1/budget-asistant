@@ -34,8 +34,6 @@ _valores = {
     "total": st.one_of(st.floats(min_value=0.01, max_value=1e6, allow_nan=False), _texto),
     "moneda": st.sampled_from(["CRC", "USD", "EUR"]),
     "categoria": st.sampled_from(list(CLOSED_CATEGORY_LIST)),
-    "subtotal": st.floats(min_value=0.01, max_value=1e6, allow_nan=False),
-    "iva": st.floats(min_value=0, max_value=1e5, allow_nan=False),
     "descripcion": _texto,
 }
 

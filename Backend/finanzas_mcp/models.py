@@ -30,10 +30,6 @@ class Transaction:
         Currency code — either "CRC" or "USD".
     categoria:
         Expense category.  Must be a value from ``CLOSED_CATEGORY_LIST``.
-    subtotal:
-        Pre-tax amount, if present on the invoice.
-    iva:
-        Tax amount, if present on the invoice.
     descripcion:
         Optional free-text description from the invoice.
     created_at:
@@ -48,8 +44,6 @@ class Transaction:
     total: float
     moneda: str                     # "CRC" | "USD"
     categoria: str                  # value from CLOSED_CATEGORY_LIST
-    subtotal: float | None = None
-    iva: float | None = None
     descripcion: str | None = None  # optional free-text from invoice
     created_at: str = ""            # ISO 8601 datetime; set by repository on insert
     id: int | None = None           # None before insert; assigned by the DB

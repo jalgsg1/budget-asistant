@@ -21,7 +21,7 @@ _DEFAULT_INVOICES_DIR: str = "./facturas"
 
 
 CAMPOS_CONFIANZA: tuple[str, ...] = (
-    "comercio", "fecha", "total", "moneda", "iva",
+    "comercio", "fecha", "total", "moneda",
 )
 CAMPOS_REQUERIDOS: tuple[str, ...] = ("comercio", "fecha", "total", "moneda")
 _UMBRAL_BAJO: float = 0.75

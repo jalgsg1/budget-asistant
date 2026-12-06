@@ -236,6 +236,32 @@ class PipelineHitlExamples(SinRedTestCase):
         self.assertEqual(res.trace.ocr["llamadas_ocr"], 2)
         self.assertEqual(sum(1 for e in res.trace.entries if e.action == "ocr_retry"), 1)
 
+    def test_fallo_ocr_primera_llamada_se_reintenta_una_vez(self):
+        res, _io, _reg, fake, _c = _correr(
+            [ToolError("OCR_FAILURE", "json ilegible"), _ocr_ex(0.99)], [], modo="adaptativo")
+        self.assertEqual(res.status, "success")
+        self.assertEqual(fake.n_llamadas, 2)
+        self.assertEqual(res.trace.ocr["llamadas_ocr"], 2)
+        self.assertEqual(sum(1 for e in res.trace.entries if e.action == "ocr_retry"), 1)
+
+    def test_fallo_ocr_dos_veces_propaga_error_sin_tercera_llamada(self):
+        fake = FakeOcr([ToolError("OCR_FAILURE", "a"), ToolError("OCR_FAILURE", "b")])
+        with self.assertRaises(ToolError):
+            _ejecutar(fake, [])
+        self.assertEqual(fake.n_llamadas, 2)
+
+    def test_fallo_ocr_distinto_de_ocr_failure_no_se_reintenta(self):
+        fake = FakeOcr([ToolError("INVALID_IMAGE", "no existe"), _ocr_ex(0.99)])
+        with self.assertRaises(ToolError):
+            _ejecutar(fake, [])
+        self.assertEqual(fake.n_llamadas, 1)
+
+    def test_fallo_ocr_seguido_de_baja_confianza_no_hace_tercera_llamada(self):
+        res, _io, _reg, fake, _c = _correr(
+            [ToolError("OCR_FAILURE", "x"), _ocr_ex(0.5), _ocr_ex(0.5)], ["tok"])
+        self.assertEqual(fake.n_llamadas, 2)
+        self.assertEqual(res.trace.ocr["llamadas_ocr"], 2)
+
     def test_baja_confianza_selecciona_mayor_incluso_si_reintento_peor(self):
         mejor_segundo, _i, _r, _f, _c = _correr(
             [_ocr_ex(0.5, {"total": 100.0}), _ocr_ex(0.6, {"total": 200.0})], ["tok"])

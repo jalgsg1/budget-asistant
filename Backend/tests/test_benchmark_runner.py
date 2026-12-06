@@ -168,7 +168,7 @@ def test_property_22_un_registro_por_factura_en_baseline(nombres):
             items.append(runner.ItemEjecucion(
                 id=f"f{i}", archivo=p.name, ruta=str(p), particion="limpia", ground_truth={
                     "imagen": p.name, "comercio": "X", "fecha": "2025-01-01", "moneda": "CRC",
-                    "subtotal": 1.0, "iva": 0.0, "total": 1.0, "categoria": "otros",
+                    "total": 1.0, "categoria": "otros",
                     "dificultad": "limpia"}))
         regs = runner.correr_baseline(
             "baseline_naive", "sys", FakeClienteLlm([RuntimeError("falla")]), items, "limpia")

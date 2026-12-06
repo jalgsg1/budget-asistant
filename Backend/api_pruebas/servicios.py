@@ -114,11 +114,8 @@ CAMPOS_FACTURA: tuple[str, ...] = (
     "total",
     "moneda",
     "categoria",
-    "iva",
     "descripcion",
 )
-# subtotal no se extrae por OCR ni se analiza; sigue siendo opcional en el
-# registro (Transaction, /transacciones, MCP).
 CAMPOS_OBLIGATORIOS: tuple[str, ...] = _CAMPOS_OBLIGATORIOS_MCP
 # En el análisis OCR (/facturas/analizar) solo "total" es obligatorio; los demás
 # faltantes se informan como advertencia. El registro (crear/actualizar y el
@@ -508,8 +505,6 @@ class ServiciosNegocio:
                 )
         with self._repo() as repo:
             for datos in datos_lista:
-                subtotal = datos.get("subtotal")
-                iva = datos.get("iva")
                 repo.insert(
                     Transaction(
                         user_id=self.config.user_id,
@@ -518,8 +513,6 @@ class ServiciosNegocio:
                         total=float(datos["total"]),
                         moneda=str(datos["moneda"]).strip().upper(),
                         categoria=str(datos["categoria"]).strip(),
-                        subtotal=float(subtotal) if subtotal is not None else None,
-                        iva=float(iva) if iva is not None else None,
                         descripcion=datos.get("descripcion"),
                     )
                 )
@@ -534,7 +527,6 @@ class ServiciosNegocio:
                 res.first_error_code or "VALIDATION_ERROR",
                 redactar("; ".join(res.errors)),
             )
-        subtotal, iva = datos.get("subtotal"), datos.get("iva")
         return Transaction(
             user_id=self.config.user_id,
             comercio=datos["comercio"],
@@ -542,8 +534,6 @@ class ServiciosNegocio:
             total=float(datos["total"]),
             moneda=str(datos["moneda"]).strip().upper(),
             categoria=str(datos["categoria"]).strip(),
-            subtotal=float(subtotal) if subtotal is not None else None,
-            iva=float(iva) if iva is not None else None,
             descripcion=datos.get("descripcion"),
         )
 

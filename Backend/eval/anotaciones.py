@@ -78,5 +78,5 @@ def resumen_acuerdos(ann1: Sequence[Mapping[str, Any]], ann2: Sequence[Mapping[s
     for campo in CAMPOS_ACUERDO:
         v1 = [m1[i].get(campo) for i in comunes]
         v2 = [m2[i].get(campo) for i in comunes]
-        res[f"acuerdo_{campo}"] = acuerdo_porcentual(v1, v2, numerico=campo in ("total", "subtotal", "iva"))
+        res[f"acuerdo_{campo}"] = acuerdo_porcentual(v1, v2, numerico=campo == "total")
     return res

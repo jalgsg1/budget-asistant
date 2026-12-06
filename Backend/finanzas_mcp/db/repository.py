@@ -91,9 +91,9 @@ class TransactionRepository:
         cursor = self._conn.execute(
             """
             INSERT INTO transactions
-                (user_id, comercio, fecha, total, moneda, categoria, subtotal, iva, descripcion, created_at)
+                (user_id, comercio, fecha, total, moneda, categoria, descripcion, created_at)
             VALUES
-                (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 tx.user_id,
@@ -102,8 +102,6 @@ class TransactionRepository:
                 tx.total,
                 tx.moneda,
                 tx.categoria,
-                tx.subtotal,
-                tx.iva,
                 tx.descripcion,
                 created_at,
             ),
@@ -149,7 +147,7 @@ class TransactionRepository:
         rows = self._conn.execute(
             """
             SELECT id, user_id, comercio, fecha, total, moneda, categoria,
-                   subtotal, iva, descripcion, created_at
+                   descripcion, created_at
             FROM   transactions
             WHERE  user_id  = ?
               AND  comercio = ?
@@ -220,7 +218,7 @@ class TransactionRepository:
         where_clause = " AND ".join(clauses)
         sql = f"""
             SELECT id, user_id, comercio, fecha, total, moneda, categoria,
-                   subtotal, iva, descripcion, created_at
+                   descripcion, created_at
             FROM   transactions
             WHERE  {where_clause}
             ORDER  BY fecha DESC
@@ -234,7 +232,7 @@ class TransactionRepository:
         row = self._conn.execute(
             """
             SELECT id, user_id, comercio, fecha, total, moneda, categoria,
-                   subtotal, iva, descripcion, created_at
+                   descripcion, created_at
             FROM   transactions
             WHERE  id = ? AND user_id = ?
             """,
@@ -251,12 +249,12 @@ class TransactionRepository:
             """
             UPDATE transactions
             SET    comercio = ?, fecha = ?, total = ?, moneda = ?, categoria = ?,
-                   subtotal = ?, iva = ?, descripcion = ?
+                   descripcion = ?
             WHERE  id = ? AND user_id = ?
             """,
             (
                 tx.comercio, tx.fecha, tx.total, tx.moneda, tx.categoria,
-                tx.subtotal, tx.iva, tx.descripcion, tx_id, tx.user_id,
+                tx.descripcion, tx_id, tx.user_id,
             ),
         )
         self._conn.commit()
@@ -304,8 +302,6 @@ def _row_to_transaction(row: sqlite3.Row) -> Transaction:
         total=row["total"],
         moneda=row["moneda"],
         categoria=row["categoria"],
-        subtotal=row["subtotal"],
-        iva=row["iva"],
         descripcion=row["descripcion"],
         created_at=row["created_at"],
     )

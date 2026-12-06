@@ -100,10 +100,9 @@ VALORES_ORIGINALES: dict[str, dict[str, Any]] = {
             "success", "validation_failure", "step_limit", "token_limit", "user_rejection",
         ),
         "REQUIRED_FIELDS": ("comercio", "fecha", "total", "moneda", "categoria"),
-        "OPTIONAL_FIELDS": ("subtotal", "iva", "descripcion"),
+        "OPTIONAL_FIELDS": ("descripcion",),
         "ALLOWED_FIELDS": (
-            "comercio", "fecha", "total", "moneda", "categoria",
-            "subtotal", "iva", "descripcion",
+            "comercio", "fecha", "total", "moneda", "categoria", "descripcion",
         ),
         "OCR_REQUIRED_FIELDS": ("comercio", "fecha", "total", "moneda"),
     },

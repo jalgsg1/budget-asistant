@@ -58,8 +58,6 @@ def _transaction_st(user_id: str) -> st.SearchStrategy[Transaction]:
         total=_TOTAL_ST,
         moneda=_MONEDA_ST,
         categoria=_TEXT_ST,
-        subtotal=st.one_of(st.none(), _TOTAL_ST),
-        iva=st.one_of(st.none(), _TOTAL_ST),
     )
 
 
@@ -127,8 +125,6 @@ class TestProperty14UserIsolation(unittest.TestCase):
                 total=tx.total,
                 moneda=tx.moneda,
                 categoria=tx.categoria,
-                subtotal=tx.subtotal,
-                iva=tx.iva,
             )
             for tx in txs_a
         ]
@@ -140,8 +136,6 @@ class TestProperty14UserIsolation(unittest.TestCase):
                 total=tx.total,
                 moneda=tx.moneda,
                 categoria=tx.categoria,
-                subtotal=tx.subtotal,
-                iva=tx.iva,
             )
             for tx in txs_b
         ]
@@ -205,8 +199,6 @@ class TestProperty14UserIsolation(unittest.TestCase):
                 total=tx.total,
                 moneda=tx.moneda,
                 categoria=tx.categoria,
-                subtotal=tx.subtotal,
-                iva=tx.iva,
             )
             for tx in txs_a
         ]
@@ -218,8 +210,6 @@ class TestProperty14UserIsolation(unittest.TestCase):
                 total=tx.total,
                 moneda=tx.moneda,
                 categoria=tx.categoria,
-                subtotal=tx.subtotal,
-                iva=tx.iva,
             )
             for tx in txs_b
         ]

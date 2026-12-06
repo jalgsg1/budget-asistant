@@ -70,6 +70,6 @@ RAZONES_PIPELINE: tuple[str, ...] = (
 
 # Campos de la transacción
 REQUIRED_FIELDS: tuple[str, ...] = ("comercio", "fecha", "total", "moneda", "categoria")
-OPTIONAL_FIELDS: tuple[str, ...] = ("subtotal", "iva", "descripcion")
+OPTIONAL_FIELDS: tuple[str, ...] = ("descripcion",)
 ALLOWED_FIELDS: tuple[str, ...] = REQUIRED_FIELDS + OPTIONAL_FIELDS
 OCR_REQUIRED_FIELDS: tuple[str, ...] = ("comercio", "fecha", "total", "moneda")

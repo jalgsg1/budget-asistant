@@ -21,8 +21,6 @@ def _salida(tx) -> TransaccionOut:
         total=tx.total,
         moneda=tx.moneda,
         categoria=tx.categoria,
-        subtotal=tx.subtotal,
-        iva=tx.iva,
         descripcion=tx.descripcion,
         created_at=tx.created_at,
     )

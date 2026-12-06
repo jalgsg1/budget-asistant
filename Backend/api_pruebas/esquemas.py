@@ -39,8 +39,6 @@ class SeedItem(ModeloEstricto):
     total: Numero
     moneda: str
     categoria: str
-    subtotal: Optional[Numero] = None
-    iva: Optional[Numero] = None
     descripcion: Optional[str] = None
 
 
@@ -115,8 +113,6 @@ class TransaccionOut(BaseModel):
     total: float
     moneda: str
     categoria: str
-    subtotal: Optional[float] = None
-    iva: Optional[float] = None
     descripcion: Optional[str] = None
     created_at: str = ""
 

@@ -56,8 +56,6 @@ _payload = st.fixed_dictionaries(
         "total": _numero,
         "moneda": _moneda,
         "categoria": _categoria,
-        "subtotal": _numero,
-        "iva": _numero,
         "descripcion": _texto,
     },
 )

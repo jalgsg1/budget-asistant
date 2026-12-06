@@ -48,8 +48,6 @@ def _datos(**over):
         "total": 113.0,
         "moneda": "USD",
         "categoria": CLOSED_CATEGORY_LIST[0],
-        "subtotal": 100.0,
-        "iva": 13.0,
     }
     base.update(over)
     return base
@@ -164,7 +162,7 @@ class TestRevalidacionRegistrar(unittest.TestCase):
         with self.assertRaises(ValidationError) as cm:
             registrar_transaccion(
                 self.repo,
-                _datos(total=5000.0, subtotal=4424.78, iva=575.22),
+                _datos(total=5000.0),
                 "tok", None, POLICY, "u1",
             )
         self.assertEqual(
@@ -175,7 +173,7 @@ class TestRevalidacionRegistrar(unittest.TestCase):
     def test_monto_alto_con_token_aceptado(self) -> None:
         registrar_transaccion(
             self.repo,
-            _datos(total=5000.0, subtotal=4424.78, iva=575.22),
+            _datos(total=5000.0),
             "tok", "tok-alto", POLICY, "u1",
         )
         self.assertEqual(self._count(), 1)

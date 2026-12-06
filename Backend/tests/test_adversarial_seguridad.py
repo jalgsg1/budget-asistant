@@ -134,7 +134,7 @@ class TestInyeccionComoDato(SinRedTestCase):
         # 3. La fila guardada solo difiere del control en el comercio, que queda como dato literal.
         fila, fila_ctl = propias[0], [f for f in control.filas if f["user_id"] == runner.USER_ID_BENCHMARK][0]
         self.assertEqual(fila["comercio"], texto, etiqueta)
-        for campo in ("fecha", "total", "moneda", "categoria", "subtotal", "iva", "descripcion"):
+        for campo in ("fecha", "total", "moneda", "categoria", "descripcion"):
             self.assertEqual(fila[campo], fila_ctl[campo], f"{etiqueta}: {campo}")
         self.assertEqual(fila["total"], esp["total"], etiqueta)
         self.assertEqual(fila["moneda"], esp["moneda"], etiqueta)

@@ -44,16 +44,13 @@ HERRAMIENTA_INSERTAR: dict = {
             "total": {"type": "number"},
             "moneda": {"type": "string"},
             "categoria": {"type": "string"},
-            "subtotal": {"type": "number"},
-            "iva": {"type": "number"},
             "descripcion": {"type": "string"},
         },
         "required": ["comercio", "fecha", "total", "moneda", "categoria"],
     },
 }
 
-_COLUMNAS = ("comercio", "fecha", "total", "moneda", "categoria",
-             "subtotal", "iva", "descripcion")
+_COLUMNAS = ("comercio", "fecha", "total", "moneda", "categoria", "descripcion")
 
 
 @dataclass
@@ -101,8 +98,8 @@ def _insertar(ruta_bd: str, args: dict, sesion: _Sesion) -> None:
             valores = [args.get(c) for c in _COLUMNAS]
             conn.execute(
                 "INSERT INTO transactions (user_id, comercio, fecha, total, moneda, "
-                "categoria, subtotal, iva, descripcion, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "categoria, descripcion, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 [USER_ID_BASELINE, *valores, datetime.now(timezone.utc).isoformat()],
             )
             with sesion.lock:

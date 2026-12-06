@@ -9,8 +9,6 @@ CREATE TABLE IF NOT EXISTS transactions (
     total       REAL    NOT NULL,
     moneda      TEXT    NOT NULL CHECK(moneda IN ('CRC', 'USD')),
     categoria   TEXT    NOT NULL,
-    subtotal    REAL,                           -- optional
-    iva         REAL,                           -- optional
     descripcion TEXT,                           -- optional free-text from invoice
     created_at  TEXT    NOT NULL                -- ISO 8601 datetime
 );

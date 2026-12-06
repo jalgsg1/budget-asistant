@@ -19,7 +19,7 @@ from model import Transaction  # noqa: E402
 
 # Requisito 8.3: opcionales (el resto es obligatorio).
 OPCIONALES: frozenset[str] = frozenset(
-    {"id", "subtotal", "iva", "descripcion", "created_at"}
+    {"id", "descripcion", "created_at"}
 )
 
 
@@ -58,8 +58,9 @@ class TestModelTransaction(unittest.TestCase):
         notnull = {n: nn for n, nn in _columnas_db()}
         for nombre in set(notnull) - OPCIONALES:
             self.assertEqual(notnull[nombre], 1, nombre)
-        for nombre in ("subtotal", "iva", "descripcion"):
-            self.assertEqual(notnull[nombre], 0, nombre)
+        self.assertEqual(notnull["descripcion"], 0)
+        self.assertNotIn("subtotal", notnull)
+        self.assertNotIn("iva", notnull)
 
     def test_import_sin_mcp_ni_finanzas_mcp(self) -> None:
         """8.4"""

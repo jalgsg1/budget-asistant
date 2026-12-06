@@ -40,7 +40,7 @@ AJUSTES = dict(
 def _args(i: int = 0, moneda: str = "CRC") -> dict:
     return {
         "comercio": f"Comercio{i}", "fecha": "2024-01-15", "total": 113.0,
-        "moneda": moneda, "categoria": "alimentos", "subtotal": 100.0, "iva": 13.0,
+        "moneda": moneda, "categoria": "alimentos",
         "descripcion": "x",
     }
 

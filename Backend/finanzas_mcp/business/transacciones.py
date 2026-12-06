@@ -156,7 +156,7 @@ def registrar_transaccion(
     ValidationError
         Si cualquier validación R1–R8 falla.
     """
-    datos = normalizar_defectos(datos)  # fecha -> hoy, subtotal -> 0 si fallan
+    datos = normalizar_defectos(datos)  # fecha -> hoy si falta o es inválida
     # Política HITL solo del servidor (nunca del payload); falla cerrada.
     es_auto = es_token_automatico(token)
     try:
@@ -195,9 +195,6 @@ def registrar_transaccion(
     result_r3 = validar_moneda(datos["moneda"])
     if not result_r3.is_valid:
         raise ValidationError(result_r3)
-
-    subtotal = datos.get("subtotal")
-    iva = datos.get("iva")
 
     # ------------------------------------------------------------------
     # R6 — Lista blanca de categoría
@@ -263,8 +260,6 @@ def registrar_transaccion(
                 total=float(datos["total"]),
                 moneda=moneda,
                 categoria=datos["categoria"].strip(),
-                subtotal=float(subtotal) if subtotal is not None else None,
-                iva=float(iva) if iva is not None else None,
                 descripcion=datos.get("descripcion"),
             )
         )
@@ -287,8 +282,6 @@ def registrar_transaccion(
         total=float(datos["total"]),
         moneda=moneda,
         categoria=datos["categoria"].strip(),
-        subtotal=float(subtotal) if subtotal is not None else None,
-        iva=float(iva) if iva is not None else None,
         descripcion=datos.get("descripcion"),
     )
     return repo.insert(tx)

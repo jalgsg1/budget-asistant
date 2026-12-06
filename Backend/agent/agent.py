@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """
 Agente de gestor-facturas.
 
@@ -232,8 +232,8 @@ def normalize_tool_result(raw: Any) -> Any:
 REQUIRED_FIELDS = _REQUIRED_FIELDS
 OPTIONAL_FIELDS = _OPTIONAL_FIELDS
 ALLOWED_FIELDS = _ALLOWED_FIELDS
-_NUMERIC = {"total", "subtotal", "iva"}
-_DEFECTOS = {"subtotal": lambda: 0.0, "fecha": lambda: date.today().isoformat()}
+_NUMERIC = {"total"}
+_DEFECTOS = {"fecha": lambda: date.today().isoformat()}
 _OCR_REQUIRED = OCR_REQUIRED_FIELDS
 _MAX_TEXT = 200
 _YES = {"si", "sí", "s", "yes", "y"}
@@ -405,10 +405,18 @@ class InvoicePipeline:
 
     def _step1_extraer(self, image_path: str) -> dict:
         umbral = self._policy.umbral_confianza_ocr
-        ocr = self._ocr(image_path)
         self._ocr_calls = 1
+        try:
+            ocr = self._ocr(image_path)
+        except ToolError as err:
+            if err.code != "OCR_FAILURE":
+                raise
+            # Fallo transitorio del OCR (p. ej. JSON ilegible del modelo): un único reintento.
+            self._log("ocr_retry", f"fallo {err.code}", "reintento", None)
+            self._ocr_calls += 1
+            ocr = self._ocr(image_path)
         self._set_ocr_block(ocr)
-        if _es_bajo(ocr, umbral):
+        if _es_bajo(ocr, umbral) and self._ocr_calls < _MAX_LLAMADAS["ocr_imagen"]:
             self._log("ocr_retry", "confianza baja", "reintento", None)
             try:
                 segundo = self._ocr(image_path)
@@ -485,7 +493,7 @@ class InvoicePipeline:
         self._corregir(datos, f, value)
 
     def _aplicar_defecto(self, datos: dict, f: str) -> None:
-        """subtotal -> 0 y fecha -> hoy, para que el agente no falle por estos campos."""
+        """fecha -> hoy, para que el agente no falle por este campo."""
         self._corregir(datos, f, _DEFECTOS[f]())
         self._log("default_aplicado", f, f"{f}={datos[f]}", None)
 

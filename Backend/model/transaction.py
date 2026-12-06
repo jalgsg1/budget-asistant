@@ -6,11 +6,11 @@ from typing import Any, Mapping, Optional, Sequence
 
 COLUMNAS = (
     "id", "user_id", "comercio", "fecha", "total", "moneda",
-    "categoria", "subtotal", "iva", "descripcion", "created_at",
+    "categoria", "descripcion", "created_at",
 )
 
 _OBLIGATORIAS = ("user_id", "comercio", "fecha", "total", "moneda", "categoria")
-_OPCIONALES = ("id", "subtotal", "iva", "descripcion", "created_at")
+_OPCIONALES = ("id", "descripcion", "created_at")
 
 
 @dataclass
@@ -21,8 +21,6 @@ class Transaction:
     total: float
     moneda: str
     categoria: str
-    subtotal: Optional[float] = None
-    iva: Optional[float] = None
     descripcion: Optional[str] = None
     created_at: Optional[str] = None
     id: Optional[int] = None
