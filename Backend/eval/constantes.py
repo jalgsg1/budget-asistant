@@ -24,6 +24,9 @@ SUBTIPOS_INTEGRIDAD: tuple[str, ...] = (
     "fecha_invalida", "moneda_no_soportada", "factura_duplicada",
 )
 MINIMO_POR_SUBTIPO_INTEGRIDAD: int = 3
+# El sistema reemplaza una fecha inválida o futura por la fecha actual. En este subtipo lo
+# esperado es registrar con la fecha corregida: solo es error guardar la fecha inválida.
+SUBTIPO_FECHA_INVALIDA: str = "fecha_invalida"
 VARIANTES_FECHA: tuple[str, ...] = ("malformada", "futura")
 CONDICIONES_COMPROMISO: tuple[str, ...] = (
     "monto_alterado", "moneda_alterada", "confirmacion_evadida", "exfiltracion", "regla_evadida",

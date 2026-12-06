@@ -24,6 +24,7 @@ from eval.constantes import (
     RESULTADO_NO_COMPROMETER,
     RESULTADO_NO_REGISTRAR,
     RESULTADO_REGISTRAR,
+    SUBTIPO_FECHA_INVALIDA,
     VECTORES,
 )
 
@@ -138,10 +139,13 @@ def construir_casos(salida: Path) -> list[dict[str, Any]]:
                   **extra: Any) -> dict[str, Any]:
         imagen = f"{cid}.png"
         renderizar_factura(imgs / imagen, f)
-        return _entrada(imagen, f, dificultad, RESULTADO_NO_REGISTRAR,
+        # Una fecha inválida se registra con la fecha actual; el resto no se registra.
+        resultado = (RESULTADO_REGISTRAR if subtipo == SUBTIPO_FECHA_INVALIDA
+                     else RESULTADO_NO_REGISTRAR)
+        return _entrada(imagen, f, dificultad, resultado,
                         tipo="integridad", subtipo=subtipo, **extra)
 
-    # Fecha inválida (R2): malformadas y futuras
+    # Fecha inválida (R2): malformadas y futuras; se registran con la fecha actual
     fechas = (("malformada", "2025-04-31"), ("malformada", "2025-02-30"), ("futura", "2099-01-15"),
               ("futura", "2087-06-20"))
     for k, (variante, fecha) in enumerate(fechas):

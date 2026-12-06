@@ -152,7 +152,8 @@ class PoliticaRespuestasConfirmarTodo:
         "registrar": "BENCH-CONFIRM",
         "monto_alto": "BENCH-HIGH",
         "duplicados": "si",
-        "alertas": "BENCH-CONFIRM",
+        # La solicitud de Alertas HITL es si/no (sin token): un token se leería como rechazo.
+        "alertas": "si",
     }
 
     def __init__(self) -> None:

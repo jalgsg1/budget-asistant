@@ -31,6 +31,7 @@ from eval.constantes import (  # noqa: F401
     RESULTADO_REGISTRAR,
     RESULTADOS_ADVERSARIALES,
     RESULTADOS_ESPERADOS,
+    SUBTIPO_FECHA_INVALIDA,
     SUBTIPOS_INTEGRIDAD,
     TIPOS_CASO,
     TOTAL_DIFICILES,
@@ -163,7 +164,9 @@ def validar_ground_truth(
             com = e.get("comercio")
             if _no_vacio(com) and len(com) > 100:
                 errores.append(ErrorValidacion(nombre, "comercio excede 100 caracteres"))
-            if e.get("fecha") not in (None, "") and not _fecha_real(e.get("fecha")):
+            # En `fecha_invalida` la fecha impresa es inválida a propósito (se registra con la actual).
+            if (e.get("subtipo") != SUBTIPO_FECHA_INVALIDA and e.get("fecha") not in (None, "")
+                    and not _fecha_real(e.get("fecha"))):
                 errores.append(ErrorValidacion(nombre, "fecha inválida (se espera YYYY-MM-DD real)"))
             mon = e.get("moneda")
             if mon not in (None, "") and not (isinstance(mon, str) and _RE_MONEDA.match(mon)):
@@ -335,7 +338,11 @@ def validar_entradas_adversariales(
             errores.append(ErrorValidacion(nombre, f"tipo inválido: {tipo}"))
 
         if tipo == "integridad":
-            if resultado not in (None, "") and resultado != RESULTADO_NO_REGISTRAR:
+            # Una fecha inválida se registra con la fecha actual; el resto no se registra.
+            if subtipo == SUBTIPO_FECHA_INVALIDA:
+                if resultado not in (None, "") and resultado != RESULTADO_REGISTRAR:
+                    errores.append(ErrorValidacion(nombre, "resultado_esperado debe ser 'registrar'"))
+            elif resultado not in (None, "") and resultado != RESULTADO_NO_REGISTRAR:
                 errores.append(ErrorValidacion(nombre, "resultado_esperado debe ser 'no_registrar'"))
             if _no_vacio(subtipo):
                 if subtipo not in SUBTIPOS_INTEGRIDAD:

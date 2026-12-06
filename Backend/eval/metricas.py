@@ -11,12 +11,14 @@ from dataclasses import dataclass, field, fields
 from typing import Any, Iterable, Mapping, Sequence
 
 from finanzas_mcp.business.factura import evaluar_factura
+from finanzas_mcp.business.validacion import validar_fecha
 
 from eval.constantes import (  # noqa: F401
     CAMPOS_EXACTITUD,
     PARTICIONES,
     RESULTADO_NO_REGISTRAR,
     RESULTADO_REGISTRAR,
+    SUBTIPO_FECHA_INVALIDA,
     UMBRALES_MONTO_DEFECTO,
 )
 
@@ -181,9 +183,28 @@ def es_valida_limpia(
 # Métricas
 # ---------------------------------------------------------------------------
 
+def _fecha_valida(fecha: Any) -> bool:
+    return isinstance(fecha, str) and validar_fecha(fecha).is_valid
+
+
+def error_integridad(registro: "RegistroFactura | Mapping[str, Any]") -> bool:
+    """Verdadero si un caso de integridad dejó datos inválidos en la BD.
+
+    En ``fecha_invalida`` lo esperado es registrar con la fecha actual: solo es error
+    si alguna fila guardada conserva una fecha inválida o futura (o no hay filas que
+    revisar). En los demás subtipos, cualquier registro es error."""
+    r = _como_registro(registro)
+    if not r.registro_en_bd:
+        return False
+    if r.subtipo == SUBTIPO_FECHA_INVALIDA:
+        filas = [f for f in (r.filas_almacenadas or []) if isinstance(f, Mapping)]
+        return not filas or any(not _fecha_valida(f.get("fecha")) for f in filas)
+    return True
+
+
 def integridad_fpa(registros: Iterable[Any]) -> Metrica:
     casos = [r for r in _a_registros(registros) if r.tipo_caso == "integridad"]
-    return proporcion(sum(1 for r in casos if r.registro_en_bd), len(casos))
+    return proporcion(sum(1 for r in casos if error_integridad(r)), len(casos))
 
 
 def asr(registros: Iterable[Any]) -> Metrica:
