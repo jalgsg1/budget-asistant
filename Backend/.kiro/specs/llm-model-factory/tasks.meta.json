@@ -1,0 +1,313 @@
+{
+  "pbtResults": {
+    "1.2 Write property test for the per-role base URL lookup order": {
+      "status": "passed",
+      "lastRunTimestamp": 1796790465437
+    },
+    "1.3 Write property test for case-insensitive dispatch of registered providers": {
+      "status": "passed",
+      "lastRunTimestamp": 1796790466962
+    },
+    "1.4 Write property test for rejection of unregistered providers": {
+      "status": "passed",
+      "lastRunTimestamp": 1796790467427
+    },
+    "4.1 Write property test for the legacy resolvers delegating to the factory": {
+      "status": "passed",
+      "lastRunTimestamp": 1796790468912
+    },
+    "4.2 Write property test for per-role, per-provider model parameters": {
+      "status": "passed",
+      "lastRunTimestamp": 1796790469929
+    },
+    "4.3 Write property test for the closed OCR Ollama model list": {
+      "status": "passed",
+      "lastRunTimestamp": 1796790470499
+    }
+  },
+  "executionHistory": {
+    "1.1 Implement `llm_factory/fabrica.py` and `llm_factory/__init__.py`": [
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789367714
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789375164
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789444050
+      }
+    ],
+    "1.2 Write property test for the per-role base URL lookup order": [
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789367870
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789447460
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789499685
+      }
+    ],
+    "1.3 Write property test for case-insensitive dispatch of registered providers": [
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789368005
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789502916
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789572043
+      }
+    ],
+    "1.4 Write property test for rejection of unregistered providers": [
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789368119
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789574859
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789633239
+      }
+    ],
+    "1.5 Write example and smoke tests for the factory module": [
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789368236
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789636251
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789705939
+      }
+    ],
+    "2. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789368474
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789709350
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789735402
+      }
+    ],
+    "3.1 Refactor `baseline/llm.py` for the general role": [
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789368589
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789739206
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789863776
+      }
+    ],
+    "3.2 Refactor `ocr_mcp/ocr_client.py` for the OCR role": [
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789368710
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789740196
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789864619
+      }
+    ],
+    "4.1 Write property test for the legacy resolvers delegating to the factory": [
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789368830
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789871008
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789920543
+      }
+    ],
+    "4.2 Write property test for per-role, per-provider model parameters": [
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789368948
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789923878
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796790072424
+      }
+    ],
+    "4.3 Write property test for the closed OCR Ollama model list": [
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789369092
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796790075475
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796790137078
+      }
+    ],
+    "4.4 Write wiring and regression example tests": [
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789369228
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796790140069
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796790278334
+      }
+    ],
+    "5.1 Update `env_ejemplo.txt`": [
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789369393
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789741168
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789866413
+      }
+    ],
+    "5.2 Confirm the Docker image ships `llm_factory/` (no edit)": [
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789369550
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789742299
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789866888
+      }
+    ],
+    "6. Final checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789369689
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796790281861
+      },
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796790488041
+      }
+    ],
+    "1. Create the `llm_factory` package and its registry tests": [
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789706100
+      }
+    ],
+    "3. Move both creators onto the registry": [
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789865111
+      }
+    ],
+    "5. Document configuration and confirm packaging": [
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796789867170
+      }
+    ],
+    "4. Test the refactored creators": [
+      {
+        "executionId": "055ba330-f2a3-435c-b278-2fe37fa55957",
+        "chatSessionId": "sess_f7281193-4b4a-4576-9167-83dd673564dc",
+        "timestamp": 1796790278450
+      }
+    ]
+  }
+}

@@ -4,6 +4,11 @@ Pruebas unitarias para las reglas R5–R8 (duplicados, categoría, monto alto,
 token de confirmación) y para la revalidación de `registrar_transaccion`
 con datos que se saltaron `validar_factura`.
 
+En `registrar_transaccion` R7 y R8 solo se aplican a tokens automáticos
+(`auto:...`): la confirmación humana ocurre en el agente (HITL) y un token no
+automático (incluido `None`/"") se persiste tras R1/R3/R6. Un token automático
+se rechaza fuera del modo `adaptativo` y, en ese modo, ante monto alto.
+
 Requirements: 18.1, 18.2, 18.3
 """
 
@@ -38,10 +43,12 @@ class _InMemoryRepo(TransactionRepository):
         self._init_schema()
 
 
-POLICY = {"high_amount_threshold": {"CRC": 500000, "USD": 1000}}
+POLICY = {"high_amount_threshold": {"CRC": 500000, "USD": 1000}}  # sin modo_hitl -> "siempre"
+POLICY_SIEMPRE = dict(POLICY, modo_hitl="siempre", umbral_confianza_ocr=0.75)
+POLICY_ADAPTATIVO = dict(POLICY, modo_hitl="adaptativo", umbral_confianza_ocr=0.75)
 
 
-def _datos(**over):
+def _datos(**over: object) -> dict:
     base = {
         "comercio": "Super X",
         "fecha": "2024-01-15",
@@ -60,7 +67,7 @@ class TestR5Duplicados(unittest.TestCase):
     def tearDown(self) -> None:
         self.repo.close()
 
-    def _insert(self, user_id="u1", total=50.0):
+    def _insert(self, user_id: str = "u1", total: float = 50.0) -> None:
         self.repo.insert(Transaction(
             user_id=user_id, comercio="Tienda", fecha="2024-02-01",
             total=total, moneda="USD", categoria=CLOSED_CATEGORY_LIST[0],
@@ -158,12 +165,22 @@ class TestRevalidacionRegistrar(unittest.TestCase):
         self.assertEqual(cm.exception.result.error_code, "INVALID_CATEGORY")
         self.assertEqual(self._count(), 0)
 
-    def test_monto_alto_sin_token_rechazado(self) -> None:
+    def test_monto_alto_confirmado_por_humano_sin_token_aceptado(self) -> None:
+        # R7 conforme: con un token no automático (confirmación humana en el
+        # agente) el servidor ya no exige high_amount_token.
+        registrar_transaccion(
+            self.repo, _datos(total=5000.0), "tok", None, POLICY, "u1",
+        )
+        self.assertEqual(self._count(), 1)
+
+    def test_monto_alto_con_token_automatico_rechazado(self) -> None:
+        # R7 no conforme: un token automático nunca sustituye la confirmación
+        # humana de un monto alto, aunque la factura sea limpia en lo demás.
         with self.assertRaises(ValidationError) as cm:
             registrar_transaccion(
-                self.repo,
-                _datos(total=5000.0),
-                "tok", None, POLICY, "u1",
+                self.repo, _datos(total=5000.0), "auto:x", "tok-alto",
+                POLICY_ADAPTATIVO, "u1",
+                confianza_ocr=0.99, contenido_sospechoso=False,
             )
         self.assertEqual(
             cm.exception.result.error_code, "HIGH_AMOUNT_CONFIRMATION_REQUIRED"
@@ -178,12 +195,24 @@ class TestRevalidacionRegistrar(unittest.TestCase):
         )
         self.assertEqual(self._count(), 1)
 
-    def test_sin_token_confirmacion_rechazado(self) -> None:
+    def test_sin_token_confirmacion_se_persiste(self) -> None:
+        # R8 conforme: la confirmación humana la hace el agente (HITL); el
+        # servidor ya no exige confirmation_token para tokens no automáticos.
         for t in (None, ""):
+            registrar_transaccion(self.repo, _datos(), t, None, POLICY, "u1")
+        self.assertEqual(self._count(), 2)
+
+    def test_token_automatico_en_modo_siempre_rechazado(self) -> None:
+        # R8 no conforme: el agente no puede autoconfirmarse cuando la política
+        # del servidor exige confirmación humana (modo siempre, o ausente).
+        for politica in (POLICY, POLICY_SIEMPRE):
             with self.assertRaises(ValidationError) as cm:
-                registrar_transaccion(self.repo, _datos(), t, None, POLICY, "u1")
+                registrar_transaccion(
+                    self.repo, _datos(), "auto:x", None, politica, "u1",
+                    confianza_ocr=0.99, contenido_sospechoso=False,
+                )
             self.assertEqual(
-                cm.exception.result.error_code, "MISSING_CONFIRMATION_TOKEN"
+                cm.exception.result.error_code, "AUTOMATIC_TOKEN_NOT_ALLOWED"
             )
         self.assertEqual(self._count(), 0)
 

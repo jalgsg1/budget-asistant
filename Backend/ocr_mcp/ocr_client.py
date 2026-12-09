@@ -29,6 +29,13 @@ from langchain_core.messages import HumanMessage
 
 from finanzas_mcp.constantes import CATEGORIAS_CERRADAS
 from finanzas_mcp.models import OcrResult
+from llm_factory import (
+    ROL_OCR,
+    URL_OLLAMA_POR_DEFECTO,
+    ParametrosModelo,
+    crear_modelo,
+    resolver_url_base,
+)
 from ocr_mcp.ocr_core import calcular_confianzas
 
 # ---------------------------------------------------------------------------
@@ -95,8 +102,8 @@ _LOW_CONFIDENCE_THRESHOLD: float = 0.75
 PROVEEDORES_SOPORTADOS: tuple[str, ...] = ("openai", "anthropic", "ollama")
 # Modelos OCR locales de Ollama soportados. Solo los usa ocr_mcp (proveedor "ollama").
 OLLAMA_OCR_MODELS: tuple[str, ...] = ("deepseek-ocr:latest", "glm-ocr:latest")
-# Endpoint compatible con OpenAI que expone Ollama (no requiere dependencias nuevas).
-_OLLAMA_URL_POR_DEFECTO = "http://localhost:11434/v1"
+# Endpoint compatible con OpenAI que expone Ollama (alias conservado de llm_factory).
+_OLLAMA_URL_POR_DEFECTO = URL_OLLAMA_POR_DEFECTO
 _CLAVES = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}
 
 
@@ -112,8 +119,11 @@ class ConfigOcr:
 
 
 def resolver_url_ollama(env: Mapping[str, str]) -> str:
-    """URL base de Ollama: OLLAMA_BASE_URL o el valor por defecto local."""
-    return (env.get("OLLAMA_BASE_URL") or "").strip() or _OLLAMA_URL_POR_DEFECTO
+    """URL base de Ollama para el rol ocr (delegado a llm_factory).
+
+    Orden: OCR_LLM_BASE_URL, luego OLLAMA_BASE_URL, luego el valor por defecto local.
+    """
+    return resolver_url_base(ROL_OCR, env)
 
 
 def resolver_config_ocr(
@@ -270,44 +280,28 @@ class OcrClient:
         config = resolver_config_ocr(os.environ, provider, model, api_key)
         self._provider = config.proveedor
         model = config.modelo
+        resolved_key: str | None
         if config.api_key_var is None:
-            # Ollama: el cliente exige un valor; Ollama lo ignora.
-            resolved_key = os.environ.get("OLLAMA_API_KEY") or "ollama"
+            # Ollama: el constructor de llm_factory usa OLLAMA_API_KEY o "ollama".
+            resolved_key = None
         else:
             resolved_key = (api_key or "").strip() or os.environ[config.api_key_var].strip()
-        if self._provider == "anthropic":
-            from langchain_anthropic import ChatAnthropic  # import diferido
-
-            extra: dict = {} if temperature is None else {"temperature": temperature}
-            self._llm = ChatAnthropic(
-                model=model,
-                api_key=resolved_key,  # type: ignore[arg-type]
-                max_tokens=1024,
-                **extra,
-            )
-        elif self._provider == "ollama":
-            from langchain_openai import ChatOpenAI  # import diferido
-
-            self._llm = ChatOpenAI(
-                model=model,
-                temperature=0 if temperature is None else temperature,
-                api_key=resolved_key,  # type: ignore[arg-type]
-                base_url=resolver_url_ollama(os.environ),
-                max_tokens=512,
+        es_ollama = self._provider == "ollama"
+        self._llm = crear_modelo(
+            self._provider,
+            ParametrosModelo(
+                rol=ROL_OCR,
+                modelo=model,
+                env=os.environ,
+                api_key=resolved_key,
+                temperature=temperature,
+                max_tokens=512 if es_ollama else 1024,
                 # En CPU una factura puede tardar minutos; el default de openai
                 # (600 s con reintentos) ocultaría el error real.
-                timeout=float(os.environ.get("OLLAMA_TIMEOUT", "900")),
-                max_retries=0,
-            )
-        else:
-            from langchain_openai import ChatOpenAI  # import diferido
-
-            self._llm = ChatOpenAI(
-                model=model,
-                temperature=0 if temperature is None else temperature,
-                api_key=resolved_key,  # type: ignore[arg-type]
-                max_tokens=1024,
-            )
+                timeout=float(os.environ.get("OLLAMA_TIMEOUT", "900")) if es_ollama else None,
+                max_retries=0 if es_ollama else None,
+            ),
+        )
         self._model = model
         self._ultimo_uso: dict[str, int] = {"entrada": 0, "salida": 0}
         print(

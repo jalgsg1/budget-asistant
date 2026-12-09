@@ -7,23 +7,23 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 import unicodedata
+import unittest
+from pathlib import Path
+from typing import ClassVar
+from unittest import mock
 
-import pytest
-
-try:
-    from fastapi.testclient import TestClient
-
-    from api_pruebas.app import crear_app
-except Exception as exc:  # noqa: BLE001
-    pytest.skip(f"FastAPI no utilizable: {exc}", allow_module_level=True)
-
+from fastapi.testclient import TestClient
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from api_pruebas.app import crear_app
 from finanzas_mcp.business.categorias import CLOSED_CATEGORY_LIST
 from finanzas_mcp.models import OcrResult
 from tests._dobles import FakeOcr
+from tests._sin_red import SinRedTestCase
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 100
 
@@ -59,36 +59,49 @@ cualquiera = st.one_of(
 )
 
 
-@pytest.fixture(scope="module")
-def entorno(tmp_path_factory):
-    tmp = tmp_path_factory.mktemp("prop02")
-    mp = pytest.MonkeyPatch()
-    mp.setenv("MCP_USER_ID", "usuario_test")
-    mp.setenv("DB_PATH", str(tmp / "test.db"))
-    mp.setenv("INVOICES_DIR", str(tmp / "facturas"))
-    mp.setenv("TRACES_DIR", str(tmp / "traces"))
-    actual = {"ocr": FakeOcr()}
-    app = crear_app(extractor_ocr=lambda ruta: actual["ocr"](ruta))
-    with TestClient(app) as cliente:
-        yield cliente, actual
-    mp.undo()
+class TestCategoriaFueraDeListaCerrada(SinRedTestCase):
+    cliente: ClassVar[TestClient]
+    actual: ClassVar[dict[str, FakeOcr]]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="prop02_", ignore_cleanup_errors=True)))
+        cls.enterClassContext(
+            mock.patch.dict(
+                os.environ,
+                {
+                    "MCP_USER_ID": "usuario_test",
+                    "DB_PATH": str(tmp / "test.db"),
+                    "INVOICES_DIR": str(tmp / "facturas"),
+                    "TRACES_DIR": str(tmp / "traces"),
+                },
+            )
+        )
+        actual: dict[str, FakeOcr] = {"ocr": FakeOcr()}
+        cls.actual = actual
+        app = crear_app(extractor_ocr=lambda ruta: actual["ocr"](ruta))
+        # El event loop del TestClient se crea aquí, antes de que SinRedTestCase bloquee la red.
+        cls.cliente = cls.enterClassContext(TestClient(app))
+
+    # Feature: invoice-analyze-api, Property 2: Categoría fuera de la lista cerrada
+    @settings(max_examples=100, deadline=None)
+    @given(categoria=cualquiera)
+    def test_categoria_fuera_de_lista_cerrada(self, categoria: str) -> None:
+        payload = {"comercio": "Tienda", "fecha": "2024-01-15", "total": 100.0,
+                   "moneda": "CRC", "categoria": categoria}
+        self.actual["ocr"] = FakeOcr(OcrResult(text=json.dumps(payload), confidence=0.95))
+        r = self.cliente.post("/facturas/analizar", files={"archivo": ("f.png", PNG, "image/png")})
+        self.assertEqual(r.status_code, 200, r.text)
+        cuerpo = r.json()
+        oficial = _EQUIV.get(_sin_acentos(categoria)) if categoria.strip() else None
+        if oficial is not None:
+            self.assertEqual(cuerpo["campos"].get("categoria"), oficial)
+            self.assertNotIn("categoria", cuerpo["campos_no_identificados"])
+        else:
+            self.assertNotIn("categoria", cuerpo["campos"])
+            self.assertIn("categoria", cuerpo["campos_no_identificados"])
 
 
-# Feature: invoice-analyze-api, Property 2: Categoría fuera de la lista cerrada
-@settings(max_examples=100, deadline=None)
-@given(categoria=cualquiera)
-def test_categoria_fuera_de_lista_cerrada(entorno, categoria):
-    cliente, actual = entorno
-    payload = {"comercio": "Tienda", "fecha": "2024-01-15", "total": 100.0,
-               "moneda": "CRC", "categoria": categoria}
-    actual["ocr"] = FakeOcr(OcrResult(text=json.dumps(payload), confidence=0.95))
-    r = cliente.post("/facturas/analizar", files={"archivo": ("f.png", PNG, "image/png")})
-    assert r.status_code == 200, r.text
-    cuerpo = r.json()
-    oficial = _EQUIV.get(_sin_acentos(categoria)) if categoria.strip() else None
-    if oficial is not None:
-        assert cuerpo["campos"].get("categoria") == oficial
-        assert "categoria" not in cuerpo["campos_no_identificados"]
-    else:
-        assert "categoria" not in cuerpo["campos"]
-        assert "categoria" in cuerpo["campos_no_identificados"]
+if __name__ == "__main__":
+    unittest.main()

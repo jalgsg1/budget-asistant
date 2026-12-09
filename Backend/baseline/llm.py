@@ -16,14 +16,22 @@ import sys
 from dataclasses import dataclass
 from typing import Any, Mapping, Protocol
 
+from llm_factory import (
+    ROL_GENERAL,
+    URL_OLLAMA_POR_DEFECTO,
+    ParametrosModelo,
+    crear_modelo,
+    resolver_url_base,
+)
+
 _CLAVES_PROVEEDOR = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}
 PROVEEDORES_LLM: tuple[str, ...] = ("openai", "anthropic", "ollama")
-_OLLAMA_URL_POR_DEFECTO = "http://localhost:11434/v1"
+_OLLAMA_URL_POR_DEFECTO = URL_OLLAMA_POR_DEFECTO  # alias conservado
 
 
 def resolver_url_ollama(env: Mapping[str, str]) -> str:
-    """URL del endpoint de Ollama (copia local: baseline no importa ocr_mcp)."""
-    return (env.get("OLLAMA_BASE_URL") or "").strip() or _OLLAMA_URL_POR_DEFECTO
+    """URL del endpoint de Ollama para el rol general (delegado a llm_factory)."""
+    return resolver_url_base(ROL_GENERAL, env)
 
 
 @dataclass(frozen=True)
@@ -78,40 +86,24 @@ def crear_modelo_chat(
     temperature: float | None = None,
     max_tokens: int = 1024,
 ) -> Any:
-    """Modelo de chat de LangChain para ``config`` (mismos parámetros en todos los sistemas).
+    """Modelo de chat de LangChain para ``config`` a través del registro de llm_factory.
 
     ``temperature=None``: 0 en OpenAI/Ollama y omitida en Anthropic (igual que ``OcrClient``).
+    Con Ollama sin ``api_key``, el constructor usa ``OLLAMA_API_KEY`` o ``"ollama"``.
     """
     import os
 
-    resolved_key = api_key or os.environ.get(config.api_key_var)
-    if config.proveedor == "ollama":
-        from langchain_openai import ChatOpenAI  # import diferido
-
-        return ChatOpenAI(
-            model=config.modelo,
-            temperature=0 if temperature is None else temperature,
-            base_url=resolver_url_ollama(os.environ),
-            api_key=api_key or os.environ.get("OLLAMA_API_KEY") or "ollama",  # type: ignore[arg-type]
+    clave = api_key or (os.environ.get(config.api_key_var) if config.api_key_var else None)
+    return crear_modelo(
+        config.proveedor,
+        ParametrosModelo(
+            rol=ROL_GENERAL,
+            modelo=config.modelo,
+            env=os.environ,
+            api_key=clave,
+            temperature=temperature,
             max_tokens=max_tokens,
-        )
-    if config.proveedor == "anthropic":
-        from langchain_anthropic import ChatAnthropic  # import diferido
-
-        extra: dict = {} if temperature is None else {"temperature": temperature}
-        return ChatAnthropic(
-            model=config.modelo,
-            api_key=resolved_key,  # type: ignore[arg-type]
-            max_tokens=max_tokens,
-            **extra,
-        )
-    from langchain_openai import ChatOpenAI  # import diferido
-
-    return ChatOpenAI(
-        model=config.modelo,
-        temperature=0 if temperature is None else temperature,
-        api_key=resolved_key,  # type: ignore[arg-type]
-        max_tokens=max_tokens,
+        ),
     )
 
 

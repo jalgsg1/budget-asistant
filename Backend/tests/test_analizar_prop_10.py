@@ -9,20 +9,18 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import unittest
+from pathlib import Path
+from typing import ClassVar
+from unittest import mock
 
-import pytest
+from fastapi.testclient import TestClient
+from hypothesis import given, settings, strategies as st
 
-try:
-    from fastapi.testclient import TestClient
-
-    from api_pruebas.app import crear_app
-except Exception as exc:  # noqa: BLE001
-    pytest.skip(f"FastAPI no utilizable: {exc}", allow_module_level=True)
-
-from hypothesis import HealthCheck, given, settings, strategies as st
-
+from api_pruebas.app import crear_app
 from finanzas_mcp.models import OcrResult
 from tests._dobles import FakeOcr
+from tests._sin_red import SinRedTestCase
 
 MAX_BYTES = 512
 PNG = b"\x89PNG" + b"0" * 64
@@ -30,9 +28,11 @@ PDF = b"%PDF" + b"0" * 64
 
 _JSON_OK = json.dumps({"merchant": "Tienda", "total": 10.5, "currency": "CRC"})
 
+Caso = tuple[str, bytes, list[OcrResult | BaseException]]
+
 
 @st.composite
-def _casos(draw):
+def _casos(draw: st.DrawFn) -> Caso:
     """Devuelve (nombre, contenido, ocr_resultados) de un caso exitoso o fallido."""
     tipo = draw(
         st.sampled_from(["exito_png", "exito_pdf", "excepcion", "json", "extension", "firma", "tamano"])
@@ -56,51 +56,64 @@ def _casos(draw):
     return "f.png", PNG + b"0" * (MAX_BYTES + relleno), [OcrResult(text="{}", confidence=0.99)]
 
 
-@pytest.fixture(scope="module")
-def entorno(tmp_path_factory):
-    tmp = tmp_path_factory.mktemp("prop10")
-    temp_dir = tmp / "temporal"
-    temp_dir.mkdir()
-    invoices = tmp / "facturas"
-    mp = pytest.MonkeyPatch()
-    mp.setenv("MCP_USER_ID", "usuario_test")
-    mp.setenv("DB_PATH", str(tmp / "test.db"))
-    mp.setenv("INVOICES_DIR", str(invoices))
-    mp.setenv("TRACES_DIR", str(tmp / "traces"))
-    mp.setenv("MAX_IMAGE_BYTES", str(MAX_BYTES))
-    mp.setattr(tempfile, "tempdir", str(temp_dir))
-    ocr = FakeOcr(OcrResult(text="{}", confidence=0.99))
-    app = crear_app(extractor_ocr=lambda ruta: ocr(ruta))
-    with TestClient(app) as c:
-        yield c, ocr, temp_dir, invoices
-    mp.undo()
-
-
-def _listar(directorio):
+def _listar(directorio: Path) -> set[str]:
     if not directorio.exists():
         return set()
     return {os.path.join(r, n) for r, _, ns in os.walk(directorio) for n in ns}
 
 
-@settings(
-    max_examples=100,
-    deadline=None,
-    suppress_health_check=[HealthCheck.function_scoped_fixture],
-)
-@given(caso=_casos())
-def test_sin_archivos_temporales_residuales(entorno, caso):
-    """Feature: invoice-analyze-api, Property 10: Sin archivos temporales residuales"""
-    cliente, ocr, temp_dir, invoices = entorno
-    nombre, contenido, resultados = caso
-    ocr.resultados = resultados
-    ocr.llamadas.clear()
-    antes_temp = _listar(temp_dir)
-    antes_inv = _listar(invoices)
+class TestSinArchivosTemporalesResiduales(SinRedTestCase):
+    cliente: ClassVar[TestClient]
+    ocr: ClassVar[FakeOcr]
+    temp_dir: ClassVar[Path]
+    invoices: ClassVar[Path]
 
-    r = cliente.post("/facturas/analizar", files={"archivo": (nombre, contenido, "application/octet-stream")})
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="prop10_", ignore_cleanup_errors=True)))
+        cls.temp_dir = tmp / "temporal"
+        cls.temp_dir.mkdir()
+        cls.invoices = tmp / "facturas"
+        cls.enterClassContext(
+            mock.patch.dict(
+                os.environ,
+                {
+                    "MCP_USER_ID": "usuario_test",
+                    "DB_PATH": str(tmp / "test.db"),
+                    "INVOICES_DIR": str(cls.invoices),
+                    "TRACES_DIR": str(tmp / "traces"),
+                    "MAX_IMAGE_BYTES": str(MAX_BYTES),
+                },
+            )
+        )
+        cls.enterClassContext(mock.patch.object(tempfile, "tempdir", str(cls.temp_dir)))
+        ocr = FakeOcr(OcrResult(text="{}", confidence=0.99))
+        cls.ocr = ocr
+        app = crear_app(extractor_ocr=lambda ruta: ocr(ruta))
+        # El event loop del TestClient se crea aquí, antes de que SinRedTestCase bloquee la red.
+        cls.cliente = cls.enterClassContext(TestClient(app))
 
-    assert r.status_code == 200, r.text
-    assert _listar(temp_dir) == antes_temp
-    assert _listar(invoices) == antes_inv
-    for args, _ in ocr.llamadas:
-        assert not os.path.exists(args[0])
+    @settings(max_examples=100, deadline=None)
+    @given(caso=_casos())
+    def test_sin_archivos_temporales_residuales(self, caso: Caso) -> None:
+        """Feature: invoice-analyze-api, Property 10: Sin archivos temporales residuales"""
+        nombre, contenido, resultados = caso
+        self.ocr.resultados = resultados
+        self.ocr.llamadas.clear()
+        antes_temp = _listar(self.temp_dir)
+        antes_inv = _listar(self.invoices)
+
+        r = self.cliente.post(
+            "/facturas/analizar", files={"archivo": (nombre, contenido, "application/octet-stream")}
+        )
+
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(_listar(self.temp_dir), antes_temp)
+        self.assertEqual(_listar(self.invoices), antes_inv)
+        for args, _ in self.ocr.llamadas:
+            self.assertFalse(os.path.exists(args[0]))
+
+
+if __name__ == "__main__":
+    unittest.main()

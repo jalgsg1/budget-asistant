@@ -1,6 +1,14 @@
 # -*- coding: utf-8 -*-
-"""Pruebas del pipeline SKILL (tarea 10.2) con herramientas y usuario simulados."""
+"""Pruebas del pipeline SKILL (tarea 10.2) con herramientas y usuario simulados.
 
+El pipeline ya no pide tokens de confirmación: ``registrar_transaccion`` nunca
+recibe ``confirmation_token`` ni ``high_amount_token``. En modo ``adaptativo``
+las Alertas_HITL se confirman con una única pregunta si/no.
+"""
+
+from __future__ import annotations
+
+import dataclasses
 import json
 import unittest
 
@@ -64,20 +72,21 @@ class Tools:
         return [n for n, _ in self.calls]
 
 
-def run(tools, answers, policy=POLICY):
+def run(tools: "Tools", answers: list, policy: Policy = POLICY) -> tuple:
     io = FakeIO(answers)
     res = InvoicePipeline(tools.map(), io, policy, "u1").run("x.jpg")
     return res, io
 
 
 class PipelineTests(unittest.TestCase):
-    def test_happy_path(self):
+    def test_happy_path(self) -> None:
         t = Tools([ocr(GOOD)])
-        res, _ = run(t, ["tok"])
+        res, io = run(t, [])
         self.assertEqual(res.status, "success")
         self.assertEqual(t.names(), ["ocr_imagen", "validar_factura", "buscar_duplicados",
                                      "registrar_transaccion"])
-        self.assertEqual(t.calls[-1][1]["confirmation_token"], "tok")
+        self.assertEqual(io.prompts, [])
+        self.assertNotIn("confirmation_token", t.calls[-1][1])
         self.assertNotIn("high_amount_token", t.calls[-1][1])
 
     def test_low_confidence_retries_once_then_asks_user(self):
@@ -116,19 +125,28 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(res2.status, "success")
         self.assertIn("duplicate_confirmation", [e.action for e in res2.trace.entries])
 
-    def test_high_amount_requires_second_token(self):
+    def test_high_amount_requires_confirmation(self) -> None:
+        policy = dataclasses.replace(POLICY, modo_hitl="adaptativo")
         t = Tools([ocr(dict(GOOD, total=60000.0))])
-        res, _ = run(t, ["hi", "tok"])
+        res, io = run(t, ["si"], policy)
+        self.assertEqual(res.status, "success")
+        self.assertEqual(len(io.prompts), 1)
+        self.assertIn("Alertas HITL", io.prompts[0])
+        self.assertIn("HIGH_AMOUNT", io.prompts[0])
         args = t.calls[-1][1]
-        self.assertEqual((args["high_amount_token"], args["confirmation_token"]), ("hi", "tok"))
+        self.assertEqual(t.calls[-1][0], "registrar_transaccion")
+        self.assertNotIn("high_amount_token", args)
+        self.assertNotIn("confirmation_token", args)
         t2 = Tools([ocr(dict(GOOD, total=60000.0))])
-        res2, _ = run(t2, ["no"])
+        res2, _ = run(t2, ["no"], policy)
         self.assertEqual(res2.termination_reason, "user_rejection")
         self.assertNotIn("registrar_transaccion", t2.names())
 
-    def test_no_token_aborts(self):
-        t = Tools([ocr(GOOD)])
-        res, io = run(t, [])
+    def test_no_answer_to_hitl_alert_aborts(self) -> None:
+        policy = dataclasses.replace(POLICY, modo_hitl="adaptativo")
+        t = Tools([ocr(dict(GOOD, total=60000.0))])
+        res, io = run(t, [], policy)
+        self.assertEqual(res.status, "user_abort")
         self.assertEqual(res.termination_reason, "user_rejection")
         self.assertNotIn("registrar_transaccion", t.names())
         self.assertIn("NO fue guardada", io.notes[-1])

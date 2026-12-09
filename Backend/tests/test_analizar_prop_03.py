@@ -12,19 +12,20 @@ con exactamente las claves ``campos``, ``campos_no_identificados``, ``validacion
 from __future__ import annotations
 
 import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from typing import ClassVar
+from unittest import mock
 
-import pytest
-from hypothesis import HealthCheck, given, settings, strategies as st
+from fastapi.testclient import TestClient
+from hypothesis import given, settings, strategies as st
 
-try:  # FastAPI/Starlette incompatibles en algunos intérpretes: se omite el módulo.
-    from fastapi.testclient import TestClient
-
-    from api_pruebas.app import crear_app
-except Exception as exc:  # noqa: BLE001
-    pytest.skip(f"FastAPI no utilizable: {exc}", allow_module_level=True)
-
+from api_pruebas.app import crear_app
 from finanzas_mcp.models import OcrResult
 from tests._dobles import FakeOcr
+from tests._sin_red import SinRedTestCase
 
 CLAVES_RESPUESTA = {
     "campos", "campos_no_identificados", "validacion", "advertencias", "trace_id",
@@ -71,47 +72,59 @@ _archivo = st.one_of(
 )
 
 
-@pytest.fixture(scope="module")
-def cliente_y_ocr(tmp_path_factory):
-    base = tmp_path_factory.mktemp("prop03")
-    mp = pytest.MonkeyPatch()
-    mp.setenv("MCP_USER_ID", "usuario_test")
-    mp.setenv("DB_PATH", str(base / "test.db"))
-    mp.setenv("INVOICES_DIR", str(base / "facturas"))
-    mp.setenv("TRACES_DIR", str(base / "traces"))
-    mp.setenv("MAX_IMAGE_BYTES", "1000")
-    actual: dict = {"ocr": FakeOcr()}
-    app = crear_app(extractor_ocr=lambda ruta: actual["ocr"](ruta))
-    with TestClient(app) as c:
-        yield c, actual
-    mp.undo()
+class TestFormaDeLaRespuesta(SinRedTestCase):
+    cliente: ClassVar[TestClient]
+    actual: ClassVar[dict[str, FakeOcr]]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        base = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="prop03_", ignore_cleanup_errors=True)))
+        cls.enterClassContext(
+            mock.patch.dict(
+                os.environ,
+                {
+                    "MCP_USER_ID": "usuario_test",
+                    "DB_PATH": str(base / "test.db"),
+                    "INVOICES_DIR": str(base / "facturas"),
+                    "TRACES_DIR": str(base / "traces"),
+                    "MAX_IMAGE_BYTES": "1000",
+                },
+            )
+        )
+        actual: dict[str, FakeOcr] = {"ocr": FakeOcr()}
+        cls.actual = actual
+        app = crear_app(extractor_ocr=lambda ruta: actual["ocr"](ruta))
+        # El event loop del TestClient se crea aquí, antes de que SinRedTestCase bloquee la red.
+        cls.cliente = cls.enterClassContext(TestClient(app))
+
+    @settings(max_examples=100, deadline=None)
+    @given(archivo=_archivo, resultado=_resultado_ocr)
+    def test_forma_de_la_respuesta(
+        self, archivo: tuple[str, bytes], resultado: OcrResult | BaseException
+    ) -> None:
+        """Feature: invoice-analyze-api, Property 3: Forma de la respuesta de análisis."""
+        self.actual["ocr"] = FakeOcr([resultado])
+        nombre, contenido = archivo
+
+        r = self.cliente.post("/facturas/analizar", files={"archivo": (nombre, contenido)})
+
+        self.assertEqual(r.status_code, 200, r.text)
+        cuerpo = r.json()
+        self.assertEqual(set(cuerpo), CLAVES_RESPUESTA)
+        self.assertIsInstance(cuerpo["campos"], dict)
+        self.assertIsInstance(cuerpo["campos_no_identificados"], list)
+        validacion = cuerpo["validacion"]
+        self.assertEqual(set(validacion), {"valid", "reglas"})
+        self.assertIsInstance(validacion["valid"], bool)
+        self.assertIsInstance(validacion["reglas"], list)
+        for regla in validacion["reglas"]:
+            self.assertEqual(set(regla), CLAVES_REGLA)
+        self.assertIsInstance(cuerpo["advertencias"], list)
+        self.assertTrue(all(isinstance(a, str) for a in cuerpo["advertencias"]))
+        self.assertIsInstance(cuerpo["trace_id"], str)
+        self.assertTrue(cuerpo["trace_id"])
 
 
-@settings(
-    max_examples=100,
-    deadline=None,
-    suppress_health_check=[HealthCheck.function_scoped_fixture],
-)
-@given(archivo=_archivo, resultado=_resultado_ocr)
-def test_forma_de_la_respuesta(cliente_y_ocr, archivo, resultado):
-    """Feature: invoice-analyze-api, Property 3: Forma de la respuesta de análisis."""
-    cliente, actual = cliente_y_ocr
-    actual["ocr"] = FakeOcr([resultado])
-    nombre, contenido = archivo
-
-    r = cliente.post("/facturas/analizar", files={"archivo": (nombre, contenido)})
-
-    assert r.status_code == 200, r.text
-    cuerpo = r.json()
-    assert set(cuerpo) == CLAVES_RESPUESTA
-    assert isinstance(cuerpo["campos"], dict)
-    assert isinstance(cuerpo["campos_no_identificados"], list)
-    validacion = cuerpo["validacion"]
-    assert set(validacion) == {"valid", "reglas"}
-    assert isinstance(validacion["valid"], bool)
-    assert isinstance(validacion["reglas"], list)
-    for regla in validacion["reglas"]:
-        assert set(regla) == CLAVES_REGLA
-    assert isinstance(cuerpo["advertencias"], list)
-    assert all(isinstance(a, str) for a in cuerpo["advertencias"])
-    assert isinstance(cuerpo["trace_id"], str) and cuerpo["trace_id"]
+if __name__ == "__main__":
+    unittest.main()

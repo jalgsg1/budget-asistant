@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """Propiedades del servidor ante el Token_Automatico (tarea 7.3).
 
-Property 9:  El servidor rechaza todo Token_Automatico en modo siempre.
+Property 9:  El servidor rechaza todo Token_Automatico en modo siempre; sin token
+             (None/en blanco) una factura válida se persiste en cualquier modo,
+             porque R7/R8 solo se exigen en el servidor a los tokens automáticos.
              **Validates: Requirements 3.2, 3.3**
 Property 10: Revalidación independiente y prioridad de códigos con Token_Automatico.
              **Validates: Requirements 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.8**
@@ -138,14 +140,13 @@ def _ejecutar(datos, token, hat, modo, duplicado=False, conf=None, cont=None):
             repo.close()
 
 
-def _codigo_base(d: dict):
-    """Código de R1, R2, R3 o R6 (en ese orden) o None."""
+def _codigo_base(d: dict) -> str | None:
+    """Código de R1, R3 o R6 (en ese orden) o None.
+
+    R2 no produce código: el servidor normaliza una fecha inválida o futura a hoy.
+    """
     if not d["comercio"]:
         return "MISSING_FIELDS"
-    if d["fecha"] == "no-es-fecha":
-        return "INVALID_DATE_FORMAT"
-    if d["fecha"] == "2999-01-01":
-        return "FUTURE_DATE"
     if d["moneda"] not in UMBRALES:
         return "INVALID_CURRENCY"
     if d["categoria"] not in CLOSED_CATEGORY_LIST:
@@ -181,11 +182,13 @@ class TestProperty9AutoRechazadoEnSiempre(SinRedTestCase):
         token=st.sampled_from([None, "", "   ", "\t"]),
         modo=st.sampled_from(["siempre", "adaptativo", None]),
     )
-    def test_sin_token_falla_con_missing_confirmation(self, d, token, modo):
+    def test_sin_token_se_persiste_en_todo_modo(self, d: dict, token: str | None,
+                                                modo: str | None) -> None:
         codigo, nuevas, _ = _ejecutar(d, token, None, modo)
-        # R1-R7 pasan con datos válidos de monto bajo; R8 exige el token.
-        self.assertEqual(codigo, "MISSING_CONFIRMATION_TOKEN")
-        self.assertEqual(nuevas, 0)
+        # Sin token no hay Token_Automatico: R1/R3/R6 pasan y el servidor ya no
+        # exige confirmation_token (la confirmación humana la hace el agente).
+        self.assertIsNone(codigo)
+        self.assertEqual(nuevas, 1)
 
 
 # ---------------------------------------------------------------------------
@@ -201,17 +204,22 @@ class TestProperty10RevalidacionIndependiente(SinRedTestCase):
         cont=_sospechoso,
         duplicado=st.booleans(),
     )
-    def test_prioridad_de_codigos(self, d, hat, conf, cont, duplicado):
+    def test_prioridad_de_codigos(self, d: dict, hat: str | None, conf: float | None,
+                                  cont: bool | None, duplicado: bool) -> None:
         codigo, nuevas, msg = _ejecutar(
             d, "auto:" + "a" * 8, hat, "adaptativo", duplicado=duplicado, conf=conf, cont=cont
         )
 
+        # El servidor busca duplicados con la fecha ya normalizada (inválida o
+        # futura -> hoy), así que el duplicado sembrado solo cuenta si su fecha
+        # era válida (AYER).
+        duplicado_efectivo = duplicado and d["fecha"] == AYER
         esperado = _codigo_base(d)
         if esperado is None:
             if d["total"] > UMBRALES[d["moneda"]]:
                 esperado = "HIGH_AMOUNT_CONFIRMATION_REQUIRED"
             elif (
-                duplicado
+                duplicado_efectivo
                 or conf is None
                 or conf < UMBRAL_OCR
                 or cont is not False

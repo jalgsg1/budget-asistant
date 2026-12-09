@@ -1,10 +1,20 @@
 # Ejmplo de configuración actual .env
 ANTHROPIC_API_KEY="SOME_API_KEY"    # OpenAI (o ANTHROPIC_API_KEY)
-LLM_PROVIDER="anthropic"            # openai | anthropic (opcional; se detecta por la clave)
-LLM_MODEL="claude-sonnet-5-5"       # modelo del LLM de baseline y del agente LLM (--modo llm)
+LLM_PROVIDER="anthropic"            # openai | anthropic | ollama (LLM general: baselines y agente --modo llm; opcional, se detecta por la clave)
+LLM_MODEL="claude-sonnet-5-5"       # modelo del LLM general (con ollama, cualquier modelo descargado)
 
 OCR_LLM_PROVIDER="ollama"           # openai | anthropic | ollama (OCR)
 OCR_LLM_MODEL="glm-ocr:latest"      # modelo de OCR (ollama: glm-ocr:latest | deepseek-ocr:latest)
+
+# Endpoint de Ollama por rol (opcional). Orden de búsqueda para cada rol:
+#   1) LLM_BASE_URL (general) u OCR_LLM_BASE_URL (ocr)
+#   2) OLLAMA_BASE_URL (compartida)
+#   3) http://localhost:11434/v1
+# Dentro de Docker, "localhost" es el contenedor: use http://host.docker.internal:11434/v1.
+# LLM_BASE_URL="http://localhost:11434/v1"
+# OCR_LLM_BASE_URL="http://localhost:11434/v1"
+# OLLAMA_BASE_URL="http://localhost:11434/v1"
+
 # DB_PATH="./data/facturas.db"   # base de datos SQLite
 # MCP_USER_ID="usuario_prueba"   # usuario de la sesión
 # INVOICES_DIR="./facturas"      # carpeta permitida para imágenes

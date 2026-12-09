@@ -7,71 +7,82 @@ Validates: Requirements 1.1, 1.4, 5.1, 7.1, 7.2, 7.4, 7.5
 from __future__ import annotations
 
 import json
+import os
+import tempfile
+import unittest
 from pathlib import Path
+from unittest import mock
 
-import pytest
+from fastapi.testclient import TestClient
 
-try:
-    from fastapi.testclient import TestClient
-
-    from api_pruebas.app import crear_app
-except Exception as exc:  # noqa: BLE001
-    pytest.skip(f"FastAPI no utilizable: {exc}", allow_module_level=True)
-
+from api_pruebas.app import crear_app
 from finanzas_mcp.models import OcrResult
 from tests._dobles import FakeOcr
+from tests._sin_red import SinRedTestCase
 
 BACKEND = Path(__file__).resolve().parents[1]
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 64
 CLAVES = {"campos", "campos_no_identificados", "validacion", "advertencias", "trace_id"}
 
 
-@pytest.fixture()
-def cliente(tmp_path, monkeypatch):
-    monkeypatch.setenv("MCP_USER_ID", "usuario_test")
-    monkeypatch.setenv("DB_PATH", str(tmp_path / "test.db"))
-    monkeypatch.setenv("INVOICES_DIR", str(tmp_path / "facturas"))
-    monkeypatch.setenv("TRACES_DIR", str(tmp_path / "traces"))
-    payload = {"comercio": "Auto Mercado", "total": 15200.0, "moneda": "CRC"}
-    ocr = FakeOcr(OcrResult(text=json.dumps(payload), confidence=0.95))
-    app = crear_app(extractor_ocr=lambda ruta: ocr(ruta))
-    with TestClient(app) as c:
-        yield c
+class TestFacturasAnalizar(SinRedTestCase):
+    def setUp(self) -> None:
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True)))
+        self.enterContext(
+            mock.patch.dict(
+                os.environ,
+                {
+                    "MCP_USER_ID": "usuario_test",
+                    "DB_PATH": str(tmp / "test.db"),
+                    "INVOICES_DIR": str(tmp / "facturas"),
+                    "TRACES_DIR": str(tmp / "traces"),
+                },
+            )
+        )
+        payload = {"comercio": "Auto Mercado", "total": 15200.0, "moneda": "CRC"}
+        ocr = FakeOcr(OcrResult(text=json.dumps(payload), confidence=0.95))
+        app = crear_app(extractor_ocr=lambda ruta: ocr(ruta))
+        self.cliente = self.enterContext(TestClient(app))
+        # La red se bloquea después de crear el event loop del TestClient (usa socketpair en Windows).
+        super().setUp()
+
+    def test_png_minimo_devuelve_200_con_cuatro_claves(self) -> None:
+        r = self.cliente.post("/facturas/analizar", files={"archivo": ("f.png", PNG)})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(set(r.json()), CLAVES)
+
+    def test_sin_archivo_devuelve_422_validation_error(self) -> None:
+        r = self.cliente.post("/facturas/analizar")
+        self.assertEqual(r.status_code, 422)
+        self.assertEqual(r.json()["code"], "VALIDATION_ERROR")
+
+    def test_openapi_contiene_analizar_y_no_validar(self) -> None:
+        spec = self.cliente.get("/openapi.json").json()
+        self.assertIn("/facturas/analizar", spec["paths"])
+        self.assertIn("AnalisisFacturaRespuesta", json.dumps(spec["paths"]["/facturas/analizar"]))
+        self.assertNotIn("/validar", spec["paths"])
+
+    def test_post_validar_devuelve_404_estandar(self) -> None:
+        r = self.cliente.post("/validar", json={})
+        self.assertEqual(r.status_code, 404)
+        cuerpo = r.json()
+        self.assertIn("code", cuerpo)
+        self.assertIn("message", cuerpo)
+
+    def test_rutas_existentes_siguen_registradas(self) -> None:
+        rutas = set(self.cliente.get("/openapi.json").json()["paths"])
+        for prefijo in ("/ocr", "/transacciones", "/pipeline", "/batch", "/trazas"):
+            with self.subTest(prefijo=prefijo):
+                self.assertTrue(any(p.startswith(prefijo) for p in rutas), prefijo)
 
 
-def test_png_minimo_devuelve_200_con_cuatro_claves(cliente):
-    r = cliente.post("/facturas/analizar", files={"archivo": ("f.png", PNG)})
-    assert r.status_code == 200, r.text
-    assert set(r.json()) == CLAVES
+class TestRetiroDeValidar(SinRedTestCase):
+    def test_no_existen_factura_py_ni_facturain(self) -> None:
+        self.assertFalse((BACKEND / "api_pruebas" / "rutas" / "factura.py").exists())
+        for py in (BACKEND / "api_pruebas").rglob("*.py"):
+            with self.subTest(archivo=py.relative_to(BACKEND).as_posix()):
+                self.assertNotIn("FacturaIn", py.read_text(encoding="utf-8"), py)
 
 
-def test_sin_archivo_devuelve_422_validation_error(cliente):
-    r = cliente.post("/facturas/analizar")
-    assert r.status_code == 422
-    assert r.json()["code"] == "VALIDATION_ERROR"
-
-
-def test_openapi_contiene_analizar_y_no_validar(cliente):
-    spec = cliente.get("/openapi.json").json()
-    assert "/facturas/analizar" in spec["paths"]
-    assert "AnalisisFacturaRespuesta" in json.dumps(spec["paths"]["/facturas/analizar"])
-    assert "/validar" not in spec["paths"]
-
-
-def test_post_validar_devuelve_404_estandar(cliente):
-    r = cliente.post("/validar", json={})
-    assert r.status_code == 404
-    cuerpo = r.json()
-    assert "code" in cuerpo and "message" in cuerpo
-
-
-def test_rutas_existentes_siguen_registradas(cliente):
-    rutas = set(cliente.get("/openapi.json").json()["paths"])
-    for prefijo in ("/ocr", "/transacciones", "/pipeline", "/batch", "/trazas"):
-        assert any(p.startswith(prefijo) for p in rutas), prefijo
-
-
-def test_no_existen_factura_py_ni_facturain():
-    assert not (BACKEND / "api_pruebas" / "rutas" / "factura.py").exists()
-    for py in (BACKEND / "api_pruebas").rglob("*.py"):
-        assert "FacturaIn" not in py.read_text(encoding="utf-8"), py
+if __name__ == "__main__":
+    unittest.main()

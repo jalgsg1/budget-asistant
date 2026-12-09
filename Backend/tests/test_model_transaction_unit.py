@@ -77,7 +77,7 @@ class TestModelTransaction(unittest.TestCase):
 
     def test_estructura_repositorio_no_falla_con_model(self) -> None:
         r = subprocess.run(
-            [sys.executable, "-m", "pytest", "-q", "tests/test_estructura_repositorio.py"],
+            [sys.executable, "-m", "unittest", "tests.test_estructura_repositorio"],
             cwd=RAIZ, capture_output=True, text=True, timeout=120,
         )
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

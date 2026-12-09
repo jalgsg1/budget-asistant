@@ -8,22 +8,21 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
+import tempfile
+import unittest
 from pathlib import Path
+from typing import Any, ClassVar
+from unittest import mock
 
-import pytest
+from fastapi.testclient import TestClient
+from hypothesis import given, settings, strategies as st
 
-try:
-    from fastapi.testclient import TestClient
-
-    from api_pruebas.app import crear_app
-except Exception as exc:  # noqa: BLE001
-    pytest.skip(f"FastAPI no utilizable: {exc}", allow_module_level=True)
-
-from hypothesis import HealthCheck, given, settings, strategies as st
-
+from api_pruebas.app import crear_app
 from finanzas_mcp.models import OcrResult
 from tests._dobles import FakeOcr
+from tests._sin_red import SinRedTestCase
 
 PNG = b"\x89PNG" + b"0" * 64
 
@@ -69,69 +68,80 @@ def _contenido(directorio: Path) -> dict[str, bytes | None]:
     }
 
 
-@pytest.fixture(scope="module")
-def entorno(tmp_path_factory):
-    tmp = tmp_path_factory.mktemp("prop11")
-    mp = pytest.MonkeyPatch()
-    rutas = {
-        "db": tmp / "test.db",
-        "traces": tmp / "traces",
-        "batch": tmp / "batch_traces",
-    }
-    mp.setenv("MCP_USER_ID", "usuario_test")
-    mp.setenv("DB_PATH", str(rutas["db"]))
-    mp.setenv("INVOICES_DIR", str(tmp / "facturas"))
-    mp.setenv("TRACES_DIR", str(rutas["traces"]))
-    mp.setenv("BATCH_TRACES_DIR", str(rutas["batch"]))
-    ocr = FakeOcr(OcrResult(text="{}", confidence=0.99))
-    app = crear_app(extractor_ocr=lambda ruta: ocr(ruta))
-    with TestClient(app) as c:
-        yield c, ocr, rutas
-    mp.undo()
+class TestAnalisisSinEfectosSecundarios(SinRedTestCase):
+    cliente: ClassVar[TestClient]
+    ocr: ClassVar[FakeOcr]
+    rutas: ClassVar[dict[str, Path]]
 
-
-@settings(
-    max_examples=100,
-    deadline=None,
-    suppress_health_check=[HealthCheck.function_scoped_fixture],
-)
-@given(
-    texto=_ocr_texto,
-    confianza=st.floats(min_value=0.0, max_value=1.0, allow_nan=False),
-    n=st.integers(min_value=1, max_value=4),
-)
-def test_analisis_sin_efectos_secundarios(entorno, texto, confianza, n):
-    """Feature: invoice-analyze-api, Property 11: Análisis sin efectos secundarios"""
-    cliente, ocr, rutas = entorno
-    ocr.resultados = [OcrResult(text=texto, confidence=confianza)]
-
-    filas_antes = _filas(rutas["db"])
-    traces_antes = _contenido(rutas["traces"])
-    batch_antes = _contenido(rutas["batch"])
-
-    respuestas = []
-    for _ in range(n):
-        r = cliente.post(
-            "/facturas/analizar",
-            files={"archivo": ("f.png", PNG, "image/png")},
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="prop11_", ignore_cleanup_errors=True)))
+        cls.rutas = {
+            "db": tmp / "test.db",
+            "traces": tmp / "traces",
+            "batch": tmp / "batch_traces",
+        }
+        cls.enterClassContext(
+            mock.patch.dict(
+                os.environ,
+                {
+                    "MCP_USER_ID": "usuario_test",
+                    "DB_PATH": str(cls.rutas["db"]),
+                    "INVOICES_DIR": str(tmp / "facturas"),
+                    "TRACES_DIR": str(cls.rutas["traces"]),
+                    "BATCH_TRACES_DIR": str(cls.rutas["batch"]),
+                },
+            )
         )
-        assert r.status_code == 200, r.text
-        respuestas.append(r.json())
+        ocr = FakeOcr(OcrResult(text="{}", confidence=0.99))
+        cls.ocr = ocr
+        app = crear_app(extractor_ocr=lambda ruta: ocr(ruta))
+        # El event loop del TestClient se crea aquí, antes de que SinRedTestCase bloquee la red.
+        cls.cliente = cls.enterClassContext(TestClient(app))
 
-    assert _filas(rutas["db"]) == filas_antes
-    assert _contenido(rutas["batch"]) == batch_antes
+    @settings(max_examples=100, deadline=None)
+    @given(
+        texto=_ocr_texto,
+        confianza=st.floats(min_value=0.0, max_value=1.0, allow_nan=False),
+        n=st.integers(min_value=1, max_value=4),
+    )
+    def test_analisis_sin_efectos_secundarios(self, texto: str, confianza: float, n: int) -> None:
+        """Feature: invoice-analyze-api, Property 11: Análisis sin efectos secundarios"""
+        rutas = self.rutas
+        self.ocr.resultados = [OcrResult(text=texto, confidence=confianza)]
 
-    # Cada análisis escribe exactamente una traza nueva, consultable por /trazas.
-    traces_despues = _contenido(rutas["traces"])
-    assert all(traces_despues.get(k) == v for k, v in traces_antes.items())
-    nuevas = [k for k in traces_despues if k not in traces_antes]
-    assert len(nuevas) == n
-    ids = [resp["trace_id"] for resp in respuestas]
-    assert len(set(ids)) == n
-    for trace_id in ids:
-        traza = cliente.get(f"/trazas/{trace_id}")
-        assert traza.status_code == 200, traza.text
-        assert traza.json()["user_id"] == "usuario_test"
+        filas_antes = _filas(rutas["db"])
+        traces_antes = _contenido(rutas["traces"])
+        batch_antes = _contenido(rutas["batch"])
 
-    sin_id = [{k: v for k, v in resp.items() if k != "trace_id"} for resp in respuestas]
-    assert all(resp == sin_id[0] for resp in sin_id)
+        respuestas: list[dict[str, Any]] = []
+        for _ in range(n):
+            r = self.cliente.post(
+                "/facturas/analizar",
+                files={"archivo": ("f.png", PNG, "image/png")},
+            )
+            self.assertEqual(r.status_code, 200, r.text)
+            respuestas.append(r.json())
+
+        self.assertEqual(_filas(rutas["db"]), filas_antes)
+        self.assertEqual(_contenido(rutas["batch"]), batch_antes)
+
+        # Cada análisis escribe exactamente una traza nueva, consultable por /trazas.
+        traces_despues = _contenido(rutas["traces"])
+        self.assertTrue(all(traces_despues.get(k) == v for k, v in traces_antes.items()))
+        nuevas = [k for k in traces_despues if k not in traces_antes]
+        self.assertEqual(len(nuevas), n)
+        ids = [resp["trace_id"] for resp in respuestas]
+        self.assertEqual(len(set(ids)), n)
+        for trace_id in ids:
+            traza = self.cliente.get(f"/trazas/{trace_id}")
+            self.assertEqual(traza.status_code, 200, traza.text)
+            self.assertEqual(traza.json()["user_id"], "usuario_test")
+
+        sin_id = [{k: v for k, v in resp.items() if k != "trace_id"} for resp in respuestas]
+        self.assertTrue(all(resp == sin_id[0] for resp in sin_id))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -6,20 +6,21 @@
 
 from __future__ import annotations
 
-import pytest
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from typing import ClassVar
+from unittest import mock
 
-try:
-    from fastapi.testclient import TestClient
+from fastapi.testclient import TestClient
+from hypothesis import given, settings, strategies as st
 
-    from api_pruebas.app import crear_app
-except Exception as exc:  # noqa: BLE001
-    pytest.skip(f"FastAPI no utilizable: {exc}", allow_module_level=True)
-
-from hypothesis import HealthCheck, given, settings, strategies as st
-
+from api_pruebas.app import crear_app
 from api_pruebas.servicios import CAMPOS_FACTURA
 from finanzas_mcp.models import OcrResult
 from tests._dobles import FakeOcr
+from tests._sin_red import SinRedTestCase
 
 MAX_BYTES = 512
 PNG = b"\x89PNG" + b"0" * 64
@@ -48,9 +49,11 @@ _json_ilegible = st.one_of(
 
 _nombre = st.text(alphabet="abcdefg", min_size=1, max_size=6)
 
+Caso = tuple[str, bytes, list[OcrResult | BaseException]]
+
 
 @st.composite
-def _fallos(draw):
+def _fallos(draw: st.DrawFn) -> Caso:
     """Devuelve (nombre, contenido, ocr_resultados) de un caso de fallo."""
     tipo = draw(st.sampled_from(["excepcion", "json", "extension", "firma", "tamano"]))
     base = PNG
@@ -72,41 +75,54 @@ def _fallos(draw):
     return "f.png", PNG + b"0" * (MAX_BYTES + relleno), [OcrResult(text="{}", confidence=0.99)]
 
 
-@pytest.fixture(scope="module")
-def cliente_y_ocr(tmp_path_factory):
-    tmp = tmp_path_factory.mktemp("prop09")
-    mp = pytest.MonkeyPatch()
-    mp.setenv("MCP_USER_ID", "usuario_test")
-    mp.setenv("DB_PATH", str(tmp / "test.db"))
-    mp.setenv("INVOICES_DIR", str(tmp / "facturas"))
-    mp.setenv("TRACES_DIR", str(tmp / "traces"))
-    mp.setenv("MAX_IMAGE_BYTES", str(MAX_BYTES))
-    ocr = FakeOcr(OcrResult(text="{}", confidence=0.99))
-    app = crear_app(extractor_ocr=lambda ruta: ocr(ruta))
-    with TestClient(app) as c:
-        yield c, ocr
-    mp.undo()
+class TestRespuestaDeFalloUniforme(SinRedTestCase):
+    cliente: ClassVar[TestClient]
+    ocr: ClassVar[FakeOcr]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="prop09_", ignore_cleanup_errors=True)))
+        cls.enterClassContext(
+            mock.patch.dict(
+                os.environ,
+                {
+                    "MCP_USER_ID": "usuario_test",
+                    "DB_PATH": str(tmp / "test.db"),
+                    "INVOICES_DIR": str(tmp / "facturas"),
+                    "TRACES_DIR": str(tmp / "traces"),
+                    "MAX_IMAGE_BYTES": str(MAX_BYTES),
+                },
+            )
+        )
+        ocr = FakeOcr(OcrResult(text="{}", confidence=0.99))
+        cls.ocr = ocr
+        app = crear_app(extractor_ocr=lambda ruta: ocr(ruta))
+        # El event loop del TestClient se crea aquí, antes de que SinRedTestCase bloquee la red.
+        cls.cliente = cls.enterClassContext(TestClient(app))
+
+    @settings(max_examples=100, deadline=None)
+    @given(caso=_fallos())
+    def test_respuesta_de_fallo_uniforme(self, caso: Caso) -> None:
+        """Feature: invoice-analyze-api, Property 9: Respuesta de fallo uniforme"""
+        nombre, contenido, resultados = caso
+        self.ocr.resultados = resultados
+        self.ocr.llamadas.clear()
+
+        r = self.cliente.post(
+            "/facturas/analizar", files={"archivo": (nombre, contenido, "application/octet-stream")}
+        )
+
+        self.assertEqual(r.status_code, 200, r.text)
+        cuerpo = r.json()
+        self.assertEqual(cuerpo["campos"], {})
+        self.assertEqual(set(cuerpo["campos_no_identificados"]), set(CAMPOS_FACTURA))
+        # CAMPOS_FACTURA: comercio, fecha, total, moneda, categoria y descripcion.
+        self.assertEqual(len(CAMPOS_FACTURA), 6)
+        self.assertEqual(len(cuerpo["campos_no_identificados"]), len(CAMPOS_FACTURA))
+        self.assertGreaterEqual(len(cuerpo["advertencias"]), 1)
+        self.assertTrue(all(isinstance(a, str) and a.strip() for a in cuerpo["advertencias"]))
 
 
-@settings(
-    max_examples=100,
-    deadline=None,
-    suppress_health_check=[HealthCheck.function_scoped_fixture],
-)
-@given(caso=_fallos())
-def test_respuesta_de_fallo_uniforme(cliente_y_ocr, caso):
-    """Feature: invoice-analyze-api, Property 9: Respuesta de fallo uniforme"""
-    cliente, ocr = cliente_y_ocr
-    nombre, contenido, resultados = caso
-    ocr.resultados = resultados
-    ocr.llamadas.clear()
-
-    r = cliente.post("/facturas/analizar", files={"archivo": (nombre, contenido, "application/octet-stream")})
-
-    assert r.status_code == 200, r.text
-    cuerpo = r.json()
-    assert cuerpo["campos"] == {}
-    assert set(cuerpo["campos_no_identificados"]) == set(CAMPOS_FACTURA)
-    assert len(cuerpo["campos_no_identificados"]) == len(CAMPOS_FACTURA) == 7
-    assert len(cuerpo["advertencias"]) >= 1
-    assert all(isinstance(a, str) and a.strip() for a in cuerpo["advertencias"])
+if __name__ == "__main__":
+    unittest.main()

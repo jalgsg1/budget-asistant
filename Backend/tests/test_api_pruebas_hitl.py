@@ -10,19 +10,20 @@ las locales (no se define ``FINANZAS_MCP_URL`` ni ``OCR_MCP_URL``).
 from __future__ import annotations
 
 import json
+import os
+import tempfile
+import unittest
 from pathlib import Path
+from typing import Any
+from unittest import mock
 
-import pytest
+from fastapi.testclient import TestClient
 
-try:  # FastAPI/Starlette incompatibles en algunos intérpretes: se omite el módulo.
-    from fastapi.testclient import TestClient
-
-    from api_pruebas.app import crear_app
-except Exception as exc:  # noqa: BLE001
-    pytest.skip(f"FastAPI no utilizable: {exc}", allow_module_level=True)
-
+from agent.constantes import PROMPT_REGISTRAR, RAZON_SIEMPRE
+from api_pruebas.app import crear_app
 from api_pruebas.esquemas import BatchRespuesta, PipelineRespuesta
 from finanzas_mcp.models import OcrResult
+from tests._sin_red import SinRedTestCase
 
 JPG = b"\xff\xd8\xff\xe0" + b"0" * 100
 BACKEND = Path(__file__).resolve().parent.parent
@@ -40,75 +41,95 @@ def _ocr_factura(total: float) -> OcrResult:
     return OcrResult(text=json.dumps(datos, ensure_ascii=False), confidence=0.99, confianza_ocr=0.99)
 
 
-@pytest.fixture()
-def cliente(tmp_path, monkeypatch):
-    monkeypatch.setenv("MCP_USER_ID", "usuario_test")
-    monkeypatch.setenv("DB_PATH", str(tmp_path / "test.db"))
-    monkeypatch.setenv("INVOICES_DIR", str(tmp_path / "facturas"))
-    monkeypatch.setenv("TRACES_DIR", str(tmp_path / "traces"))
-    monkeypatch.delenv("BATCH_TRACES_DIR", raising=False)
-    monkeypatch.delenv("FINANZAS_MCP_URL", raising=False)
-    monkeypatch.delenv("OCR_MCP_URL", raising=False)
-    lote = tmp_path / "facturas" / "lote"
-    lote.mkdir(parents=True)
-    for i, nombre in enumerate(("a.jpg", "b.jpg", "c.jpg"), start=1):
-        (lote / nombre).write_bytes(JPG)
-    (tmp_path / "facturas" / "uno.jpg").write_bytes(JPG)
-
-    contador = {"n": 0}
-
-    def extractor(_ruta: str) -> OcrResult:
-        contador["n"] += 1
-        return _ocr_factura(100.0 * contador["n"])  # totales distintos: sin duplicados
-
-    app = crear_app(extractor_ocr=extractor)
-    with TestClient(app) as c:
-        yield c
-
-
-def _decisiones(traza: dict) -> list[dict]:
+def _decisiones(traza: dict[str, Any]) -> list[dict[str, Any]]:
     return [e for e in traza["entries"] if e["action"] == "decision_hitl"]
 
 
-def test_politica_en_modo_siempre():
-    politica = json.loads((BACKEND / "politica.json").read_text(encoding="utf-8"))
-    assert politica["modo_hitl"] == "siempre"
+class TestPolitica(SinRedTestCase):
+    def test_politica_en_modo_siempre(self) -> None:
+        politica = json.loads((BACKEND / "politica.json").read_text(encoding="utf-8"))
+        self.assertEqual(politica["modo_hitl"], "siempre")
 
 
-def test_pipeline_run_traza_contiene_decision_hitl(cliente):
-    r = cliente.post("/pipeline/run", json={"ruta": "uno.jpg", "respuestas": ["tok"]})
-    assert r.status_code == 200, r.text
-    cuerpo = r.json()
-    assert set(cuerpo) == CAMPOS_PIPELINE == set(PipelineRespuesta.model_fields)
-    assert cuerpo["status"] == "success"
-    assert any("token de confirmación para registrar" in p for p in cuerpo["prompts"])
+class TestApiPruebasHitl(SinRedTestCase):
+    def setUp(self) -> None:
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True)))
+        self.enterContext(
+            mock.patch.dict(
+                os.environ,
+                {
+                    "MCP_USER_ID": "usuario_test",
+                    "DB_PATH": str(tmp / "test.db"),
+                    "INVOICES_DIR": str(tmp / "facturas"),
+                    "TRACES_DIR": str(tmp / "traces"),
+                },
+            )
+        )
+        # patch.dict restaura el entorno completo al salir, incluidas estas claves.
+        for variable in ("BATCH_TRACES_DIR", "FINANZAS_MCP_URL", "OCR_MCP_URL"):
+            os.environ.pop(variable, None)
 
-    t = cliente.get(f"/trazas/{cuerpo['trace_id']}")
-    assert t.status_code == 200, t.text
-    traza = t.json()
-    assert len(_decisiones(traza)) == 1
-    assert traza["decision_hitl"]["hitl_solicitado"] is True
+        lote = tmp / "facturas" / "lote"
+        lote.mkdir(parents=True)
+        for nombre in ("a.jpg", "b.jpg", "c.jpg"):
+            (lote / nombre).write_bytes(JPG)
+        (tmp / "facturas" / "uno.jpg").write_bytes(JPG)
+
+        contador = {"n": 0}
+
+        def extractor(_ruta: str) -> OcrResult:
+            contador["n"] += 1
+            return _ocr_factura(100.0 * contador["n"])  # totales distintos: sin duplicados
+
+        app = crear_app(extractor_ocr=extractor)
+        self.cliente = self.enterContext(TestClient(app))
+        # La red se bloquea después de crear el event loop del TestClient (usa socketpair en Windows).
+        super().setUp()
+
+    def test_pipeline_run_traza_contiene_decision_hitl(self) -> None:
+        r = self.cliente.post("/pipeline/run", json={"ruta": "uno.jpg", "respuestas": ["tok"]})
+        self.assertEqual(r.status_code, 200, r.text)
+        cuerpo = r.json()
+        self.assertEqual(set(cuerpo), CAMPOS_PIPELINE)
+        self.assertEqual(CAMPOS_PIPELINE, set(PipelineRespuesta.model_fields))
+        self.assertEqual(cuerpo["status"], "success")
+        # En modo "siempre" el agente ya no pide token: una factura limpia no muestra prompts.
+        self.assertFalse(any(PROMPT_REGISTRAR in p for p in cuerpo["prompts"]))
+        self.assertEqual(cuerpo["prompts"], [])
+
+        t = self.cliente.get(f"/trazas/{cuerpo['trace_id']}")
+        self.assertEqual(t.status_code, 200, t.text)
+        traza = t.json()
+        self.assertEqual(len(_decisiones(traza)), 1)
+        self.assertIs(traza["decision_hitl"]["hitl_solicitado"], True)
+        self.assertEqual(traza["decision_hitl"]["razon"], RAZON_SIEMPRE)
+        self.assertEqual(RAZON_SIEMPRE, "modo_hitl=siempre")
+
+    def test_batch_run_cada_traza_contiene_decision_hitl(self) -> None:
+        r = self.cliente.post("/batch/run", json={"subcarpeta": "lote", "respuestas_por_defecto": ["tok"]})
+        self.assertEqual(r.status_code, 200, r.text)
+        cuerpo = r.json()
+        self.assertEqual(set(cuerpo), set(BatchRespuesta.model_fields))
+        self.assertEqual(set(cuerpo), {"batch_id", "reporte"})
+        reporte = cuerpo["reporte"]
+        self.assertEqual(set(reporte), CAMPOS_REPORTE)
+        self.assertEqual(reporte["total"], 3)
+        self.assertEqual(len(reporte["imagenes"]), 3)
+
+        for imagen in reporte["imagenes"]:
+            with self.subTest(archivo=imagen.get("archivo")):
+                self.assertEqual(set(imagen), CAMPOS_IMAGEN)
+                self.assertEqual(imagen["clasificacion"], "ok", imagen)
+                t = self.cliente.get(f"/trazas/{imagen['trace_id']}")
+                self.assertEqual(t.status_code, 200, t.text)
+                self.assertEqual(len(_decisiones(t.json())), 1)
+
+    def test_esquemas_openapi_sin_campos_hitl_nuevos(self) -> None:
+        esquemas = self.cliente.app.openapi()["components"]["schemas"]
+        self.assertEqual(set(esquemas["PipelineRespuesta"]["properties"]), CAMPOS_PIPELINE)
+        self.assertEqual(set(esquemas["ReporteBatch"]["properties"]), CAMPOS_REPORTE)
+        self.assertEqual(set(esquemas["ImagenResultado"]["properties"]), CAMPOS_IMAGEN)
 
 
-def test_batch_run_cada_traza_contiene_decision_hitl(cliente):
-    r = cliente.post("/batch/run", json={"subcarpeta": "lote", "respuestas_por_defecto": ["tok"]})
-    assert r.status_code == 200, r.text
-    cuerpo = r.json()
-    assert set(cuerpo) == set(BatchRespuesta.model_fields) == {"batch_id", "reporte"}
-    reporte = cuerpo["reporte"]
-    assert set(reporte) == CAMPOS_REPORTE
-    assert reporte["total"] == 3 and len(reporte["imagenes"]) == 3
-
-    for imagen in reporte["imagenes"]:
-        assert set(imagen) == CAMPOS_IMAGEN
-        assert imagen["clasificacion"] == "ok", imagen
-        t = cliente.get(f"/trazas/{imagen['trace_id']}")
-        assert t.status_code == 200, t.text
-        assert len(_decisiones(t.json())) == 1
-
-
-def test_esquemas_openapi_sin_campos_hitl_nuevos(cliente):
-    esquemas = cliente.app.openapi()["components"]["schemas"]
-    assert set(esquemas["PipelineRespuesta"]["properties"]) == CAMPOS_PIPELINE
-    assert set(esquemas["ReporteBatch"]["properties"]) == CAMPOS_REPORTE
-    assert set(esquemas["ImagenResultado"]["properties"]) == CAMPOS_IMAGEN
+if __name__ == "__main__":
+    unittest.main()
