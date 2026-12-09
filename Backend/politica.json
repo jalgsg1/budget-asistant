@@ -3,11 +3,14 @@
     "ocr_imagen":            "permitida",
     "validar_factura":       "permitida",
     "buscar_duplicados":     "permitida",
-    "listar_transacciones":  "permitida",
+    "listar_transacciones":  "denegada",
     "registrar_transaccion": "requiere_confirmacion"
   },
   "step_limit": 8,
   "token_limit": 4000,
+  "agente_llm": {
+    "token_limit": 40000
+  },
   "high_amount_threshold": {
     "CRC": 50000,
     "USD": 100

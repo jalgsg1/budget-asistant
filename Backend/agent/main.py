@@ -47,6 +47,11 @@ _EXIT_CODES = {ESTADO_EXITO: 0, ESTADO_ERROR_VALIDACION: 1, ESTADO_ABORTO_USUARI
                ESTADO_LIMITE_PASOS: 3, ESTADO_LIMITE_TOKENS: 3}
 
 
+#: modos del CLI: orquestador determinista o agente LLM
+MODO_PIPELINE = "pipeline"
+MODO_LLM = "llm"
+MODOS = (MODO_PIPELINE, MODO_LLM)
+
 #: código de salida por política HITL inválida (antes de procesar documentos)
 EXIT_POLICY = 2
 
@@ -171,6 +176,8 @@ class McpToolbox:
         self._stop: Optional[asyncio.Event] = None
         self._sessions: dict[str, Any] = {}
         self.tools: dict[str, Callable[[dict], Any]] = {}
+        #: definiciones descubiertas con `list_tools` (name, description, inputSchema)
+        self.definiciones: list[dict] = []
 
     def __enter__(self) -> "McpToolbox":
         self._thread.start()
@@ -213,6 +220,16 @@ class McpToolbox:
             self._sessions[name] = session
         for tool, server in TOOL_SERVERS.items():
             self.tools[tool] = self._make_caller(server, tool)
+        # Descubrimiento MCP: el agente LLM elige herramientas leyendo estas descripciones.
+        for name, session in self._sessions.items():
+            listado = await session.list_tools()
+            for t in listado.tools:
+                if TOOL_SERVERS.get(t.name) == name:
+                    self.definiciones.append({
+                        "name": t.name,
+                        "description": t.description or "",
+                        "inputSchema": dict(t.inputSchema or {"type": "object"}),
+                    })
 
     def _make_caller(self, server: str, tool: str) -> Callable[[dict], Any]:
         def call(args: dict) -> Any:
@@ -296,8 +313,39 @@ def run_cli(
     return pipeline.run(image_path)
 
 
-def main(image_path: Optional[str] = None, argv: Optional[Sequence[str]] = None) -> int:
-    """Punto de entrada CLI.  Devuelve el código de salida del proceso."""
+def run_llm(
+    image_path: str,
+    modelo: Any,
+    tools: Mapping[str, Callable[[dict], Any]],
+    definiciones: Sequence[Mapping[str, Any]],
+    io: Any = None,
+    policy: Optional[Policy] = None,
+    user_id: Optional[str] = None,
+    skill: str = "",
+    traces_dir: Optional[str] = None,
+) -> PipelineResult:
+    """Ejecuta el agente LLM con herramientas y definiciones ya construidas (inyectable)."""
+    from agent.agente_llm import AgenteLlm
+
+    agente = AgenteLlm(
+        modelo, tools, definiciones, io or ConsoleIO(), policy or load_policy(str(DEFAULT_POLICY_PATH)),
+        user_id or os.environ.get("MCP_USER_ID", "default_user"), skill,
+        traces_dir if traces_dir is not None else str(DEFAULT_TRACES_DIR),
+    )
+    return agente.run(image_path)
+
+
+def main(
+    image_path: Optional[str] = None,
+    argv: Optional[Sequence[str]] = None,
+    modo: str = MODO_PIPELINE,
+) -> int:
+    """Punto de entrada CLI.  Devuelve el código de salida del proceso.
+
+    `--modo pipeline` (defecto) usa el orquestador determinista; `--modo llm`
+    usa `AgenteLlm`: el modelo de `LLM_PROVIDER`/`LLM_MODEL` elige las
+    herramientas a partir de `SKILL.md` y de las descripciones MCP.
+    """
     _force_utf8()
     if image_path is None:
         parser = argparse.ArgumentParser(
@@ -308,7 +356,15 @@ def main(image_path: Optional[str] = None, argv: Optional[Sequence[str]] = None)
             "image_path", nargs="?", default=None,
             help="Ruta de la imagen de factura (dentro de INVOICES_DIR)",
         )
-        image_path = parser.parse_args(argv).image_path
+        parser.add_argument(
+            "--modo", choices=MODOS, default=MODO_PIPELINE,
+            help="pipeline: orquestador determinista; llm: el LLM elige las herramientas",
+        )
+        ns = parser.parse_args(argv)
+        image_path, modo = ns.image_path, ns.modo
+    if modo not in MODOS:
+        print(f"Error: modo inválido '{modo}'. Use: {', '.join(MODOS)}.", file=sys.stderr)
+        return EXIT_USAGE
 
     image_path = _resolve_image_path(image_path, sys.stdin, sys.stdout)
     if image_path is None:
@@ -327,10 +383,28 @@ def main(image_path: Optional[str] = None, argv: Optional[Sequence[str]] = None)
     if not skill:
         print("Aviso: SKILL.md no disponible; se usa el pipeline integrado.", file=sys.stderr)
 
+    modelo = None
+    if modo == MODO_LLM:
+        from baseline.llm import ConfigLlmError, resolver_config_llm
+        from agent.agente_llm import ModeloChatLangChain
+
+        try:
+            modelo = ModeloChatLangChain(resolver_config_llm(os.environ))
+        except ConfigLlmError as exc:
+            print(f"Error: configuración del LLM del agente: {exc}", file=sys.stderr)
+            return 1
+        except ImportError as exc:
+            print(f"Error: falta una dependencia de LangChain: {exc}", file=sys.stderr)
+            return 1
+
     user_id = os.environ.get("MCP_USER_ID", "default_user")
     try:
         with McpToolbox(user_id) as box:
-            result = run_cli(image_path, box.tools, ConsoleIO(), policy, user_id)
+            if modelo is not None:
+                result = run_llm(image_path, modelo, box.tools, box.definiciones,
+                                 ConsoleIO(), policy, user_id, skill)
+            else:
+                result = run_cli(image_path, box.tools, ConsoleIO(), policy, user_id)
     except ImportError as exc:
         print(f"Error: el paquete 'mcp' no está disponible: {exc}", file=sys.stderr)
         return 1

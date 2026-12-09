@@ -150,8 +150,8 @@ def test_property_22_seleccionar_rechaza_limites_invalidos(limite):
         raise AssertionError("debía rechazar el límite")
 
 
-def test_sistemas_son_los_tres_definidos():
-    assert SISTEMAS == ("baseline_naive", "baseline_prompt_guarded", "arquitectura_mcp")
+def test_sistemas_son_los_cuatro_definidos():
+    assert SISTEMAS == ("baseline_naive", "baseline_prompt_guarded", "arquitectura_mcp", "agente_llm_mcp")
 
 
 @PBT

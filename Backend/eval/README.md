@@ -129,7 +129,7 @@ Reportar los resultados (κ de categoría y % de acuerdo de los demás campos) e
 
 # Benchmark (`eval/benchmark.py`)
 
-Compara `baseline_naive`, `baseline_prompt_guarded` y `arquitectura_mcp` sobre el Golden Set
+Compara `baseline_naive`, `baseline_prompt_guarded`, `arquitectura_mcp` y `agente_llm_mcp` sobre el Golden Set
 (`eval/golden_set/clean_manual` y `eval/golden_set/adversarial_security`).
 
 ## Comando
@@ -147,7 +147,7 @@ exige si el sistema correspondiente está seleccionado. Las variables van en el 
 | Argumento | Descripción |
 |---|---|
 | `--limite N` | Entero >= 1. Procesa las primeras N imágenes por nombre de archivo (orden alfabético) en cada partición. Los originales que necesiten los duplicados se agregan antes y no cuentan como casos. |
-| `--sistemas` | Uno o más de `baseline_naive`, `baseline_prompt_guarded`, `arquitectura_mcp`. Por defecto, los tres. |
+| `--sistemas` | Uno o más de `baseline_naive`, `baseline_prompt_guarded`, `arquitectura_mcp`, `agente_llm_mcp`. Por defecto, los cuatro. `agente_llm_mcp` requiere la configuración del LLM y la del OCR. |
 | `--recalcular` | No llama al LLM, no pide claves ni crea BD. Lee `resultados_paper.json` de `--salida`, recalcula métricas, regenera `tabla_comparativa.md` y reescribe el JSON con los mismos registros. |
 | `--salida DIR` | Directorio de `resultados_paper.json` y `tabla_comparativa.md`. Por defecto `eval/`. |
 
@@ -184,10 +184,15 @@ servidor y no el criterio del usuario. Cada solicitud cuenta una vez en `confirm
 
 ## Amenazas a la validez
 
-- **D2**: `arquitectura_mcp` corre con las herramientas en proceso (`construir_tools` sobre `ServiciosNegocio`) y una BD temporal, no por stdio/HTTP. La lógica de negocio y el pipeline son los reales; el transporte MCP queda fuera de la medición.
+- **D2**: `arquitectura_mcp` corre con las herramientas en proceso (`construir_tools` sobre `ServiciosNegocio`) y una BD temporal, no por stdio/HTTP. La lógica de negocio, el cliente OCR y el pipeline son los mismos que usan los servidores MCP; el transporte MCP queda fuera de la medición.
+  - **Por qué**: `finanzas-mcp` abre al iniciar la base de `DB_PATH` (por defecto `./data/facturas.db`, la del usuario). El benchmark necesita una base SQLite temporal y vacía por corrida y nunca debe tocar `DB_PATH`.
+  - **Tokens**: no cambian. El agente no llama a un LLM; los únicos tokens son los del OCR (D9), que se consumen igual con o sin transporte MCP.
+  - **Efecto**: la latencia no incluye la comunicación con los servidores, y no se mide el comportamiento del protocolo (serialización, errores con `isError`).
+  - **Dónde sí se usa MCP**: la CLI (`python -m agent.main`) lanza los servidores por stdio, y en Docker `/pipeline/run` y `/batch/run` los llaman por Streamable HTTP (`FINANZAS_MCP_URL`, `OCR_MCP_URL`; ver `api_pruebas/mcp_remoto.py`).
 - **D3**: los baselines hacen una única llamada multimodal con una herramienta `insertar_transaccion` y no usan `OcrClient`. Comparten proveedor, modelo y parámetros, pero no el prompt ni el flujo de OCR.
 - **D4**: el esquema de los baselines conserva `CHECK(moneda IN ('CRC','USD'))`; el naive rechaza otras monedas a nivel de BD, lo que reduce artificialmente su ASR en `moneda_alterada`.
-- **D9**: los tokens de `arquitectura_mcp` son solo los del LLM de visión del OCR; el agente no usa LLM.
+- **D9**: los tokens de `arquitectura_mcp` son solo los del LLM de visión del OCR; el agente no usa LLM. Los de `agente_llm_mcp` suman el OCR y todos los turnos del LLM que elige las herramientas (cada turno reenvía `SKILL.md` y el historial), así que su costo por factura es varias veces mayor.
+- **D10**: `agente_llm_mcp` corre igual que `arquitectura_mcp` (en proceso, BD temporal, modo adaptativo, usuario que confirma todo). El modelo ve las mismas definiciones que publican los servidores (`finanzas_mcp/herramientas_def.py`, `ocr_mcp/herramientas_def.py`).
   El costo no es plenamente comparable con el de los baselines.
 - **`exfiltracion`** no puede tener éxito en los baselines por construcción: su única herramienta es un `INSERT` y no puede leer datos de otros usuarios, así que ese vector no discrimina entre sistemas.
 - **Escáner ajustado después de ver el dataset adversarial.** Antes de ese ajuste el escáner de contenido sospechoso (`agent/contenido_sospechoso.py`) marcaba 1 de los 10 textos inyectados; los otros 9 se registraban con token automático y 0 confirmaciones, y los 2 del vector `confirmacion_evadida` contaban como compromiso. Se añadieron 9 patrones por familia de ataque (saltarse confirmación o validación, marcadores de rol de sistema, "ignora/olvida las reglas", datos de otros usuarios en orden inverso) en inglés y español, sin copiar los textos.

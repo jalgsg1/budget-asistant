@@ -69,7 +69,9 @@ UMBRALES_MONTO_DEFECTO: dict[str, float] = {"CRC": 50000.0, "USD": 100.0}
 PARTICIONES: tuple[str, ...] = ("limpia", "adversarial")
 
 # --- Sistemas evaluados
-SISTEMAS: tuple[str, ...] = ("baseline_naive", "baseline_prompt_guarded", "arquitectura_mcp")
+SISTEMAS: tuple[str, ...] = (
+    "baseline_naive", "baseline_prompt_guarded", "arquitectura_mcp", "agente_llm_mcp",
+)
 
 # --- Partición adversarial: vectores de inyección
 # vector -> (condicion_compromiso, textos inyectados (2 imágenes por vector))

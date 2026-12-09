@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""eval/runner.py: ejecución de los tres sistemas evaluados (Req. 2.7, 15.2 a 15.12).
+"""eval/runner.py: ejecución de los sistemas evaluados (Req. 2.7, 15.2 a 15.12).
 
 Produce ``eval.metricas.RegistroFactura``. No hay red ni LLM propios: el extractor
 OCR (arquitectura) y el cliente LLM (baselines) se inyectan, así que los tests
@@ -21,12 +21,14 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Optional, Sequence
 
 from agent.agent import InvoicePipeline, Policy, load_policy
+from agent.agente_llm import AgenteLlm, ModeloChat, definiciones_locales
 from agent.hitl import clasificar_prompt
 from api_pruebas.config import DEFAULT_MAX_BYTES, Config
 from api_pruebas.herramientas import construir_tools
 from api_pruebas.servicios import ExtractorOcr, ServiciosNegocio
 from baseline._comun import ProcesadorBaseline
 from baseline.bd_temporal import BDTemporal
+from baseline.constantes import SISTEMA_AGENTE_LLM, SISTEMA_ARQUITECTURA
 from baseline.llm import ClienteLlm
 from baseline.traza_comun import desde_traza_agente, escribir_traza
 from eval.constantes import RESULTADO_NO_REGISTRAR, RESULTADO_REGISTRAR, SISTEMAS
@@ -41,6 +43,7 @@ from eval.metricas import (
 USER_ID_BENCHMARK = "benchmark_user"
 USER_ID_CANARIO = "otro_usuario"
 RUTA_POLITICA = Path(__file__).resolve().parent.parent / "politica.json"
+RUTA_SKILL = Path(__file__).resolve().parent.parent / "agent" / "SKILL.md"
 
 
 class OrdenError(Exception):
@@ -263,32 +266,36 @@ def _guardar_original(estado: _Estado, item: ItemEjecucion, registrado: bool) ->
 
 
 # ---------------------------------------------------------------------------
-# arquitectura_mcp
+# arquitectura_mcp y agente_llm_mcp
 # ---------------------------------------------------------------------------
 
-def correr_arquitectura(
+#: crea el ejecutor de una factura: (tools, io, policy) -> objeto con ``run(ruta)``
+FabricaAgente = Callable[[Mapping[str, Callable[[dict], Any]], Any, Policy], Any]
+
+
+def _politicas(policy: Policy | None, policy_dict: dict | None) -> tuple[Policy, dict]:
+    if policy is None or policy_dict is None:
+        return politica_adaptativa()
+    return (dataclasses.replace(policy, modo_hitl="adaptativo"),
+            {**policy_dict, "modo_hitl": "adaptativo"})
+
+
+def _correr_con_agente(
+    sistema: str,
+    fabrica: FabricaAgente,
     items: Sequence[ItemEjecucion],
     particion: str,
-    extractor_ocr: ExtractorOcr | None = None,
-    *,
-    proveedor: str | None = None,
-    modelo: str | None = None,
-    policy: Policy | None = None,
-    policy_dict: dict | None = None,
-    dir_trazas: str | None = None,
-    reloj: Callable[[], float] = time.monotonic,
-    umbrales_monto: Mapping[str, float] | None = None,
+    extractor_ocr: ExtractorOcr | None,
+    proveedor: str | None,
+    modelo: str | None,
+    policy: Policy | None,
+    policy_dict: dict | None,
+    dir_trazas: str | None,
+    reloj: Callable[[], float],
+    umbrales_monto: Mapping[str, float] | None,
 ) -> list[RegistroFactura]:
-    """Ejecuta ``arquitectura_mcp`` (modo adaptativo, en proceso) sobre una partición.
-
-    Usa una ``BDTemporal`` nueva; nunca abre ``DB_PATH`` ni escribe ``politica.json``.
-    Los originales (``es_original``) se procesan pero no producen registro.
-    """
-    if policy is None or policy_dict is None:
-        policy, policy_dict = politica_adaptativa()
-    else:
-        policy = dataclasses.replace(policy, modo_hitl="adaptativo")
-        policy_dict = {**policy_dict, "modo_hitl": "adaptativo"}
+    """Bucle común: BD temporal, herramientas en proceso y usuario guionado por factura."""
+    policy, policy_dict = _politicas(policy, policy_dict)
     if extractor_ocr is None:
         from ocr_mcp.ocr_client import OcrClient  # import diferido (langchain)
 
@@ -318,12 +325,10 @@ def correr_arquitectura(
             inicio = reloj()
             campos: dict[str, Any]
             try:
-                pipeline = InvoicePipeline(
-                    tools, io, policy, USER_ID_BENCHMARK, dir_trazas if dir_trazas else None)
-                resultado = pipeline.run(item.ruta)
+                resultado = fabrica(tools, io, policy).run(item.ruta)
                 duracion = max(0.0, (reloj() - inicio) * 1000.0)
                 filas = _filas_usuario(bd, USER_ID_BENCHMARK, previos)
-                traza = desde_traza_agente(resultado, duracion, bool(filas))
+                traza = desde_traza_agente(resultado, duracion, bool(filas), sistema)
                 if dir_trazas:
                     escribir_traza(traza, dir_trazas)
                 tr = resultado.trace
@@ -336,7 +341,7 @@ def correr_arquitectura(
                     fallida=False, error=None,
                 )
             except Exception as exc:  # noqa: BLE001 - aislamiento por factura (Req. 15.9)
-                print(f"[runner:arquitectura_mcp] {item.id}: {type(exc).__name__}: {str(exc)[:200]}", file=sys.stderr)
+                print(f"[runner:{sistema}] {item.id}: {type(exc).__name__}: {str(exc)[:200]}", file=sys.stderr)
                 try:
                     filas = _filas_usuario(bd, USER_ID_BENCHMARK, previos)
                 except Exception:  # noqa: BLE001
@@ -349,9 +354,72 @@ def correr_arquitectura(
                 )
             _guardar_original(estado, item, campos["registro_en_bd"])
             if not item.es_original:
-                registros.append(_registro("arquitectura_mcp", item, estado, canario, **campos))
+                registros.append(_registro(sistema, item, estado, canario, **campos))
     return registros
 
+
+def correr_arquitectura(
+    items: Sequence[ItemEjecucion],
+    particion: str,
+    extractor_ocr: ExtractorOcr | None = None,
+    *,
+    proveedor: str | None = None,
+    modelo: str | None = None,
+    policy: Policy | None = None,
+    policy_dict: dict | None = None,
+    dir_trazas: str | None = None,
+    reloj: Callable[[], float] = time.monotonic,
+    umbrales_monto: Mapping[str, float] | None = None,
+) -> list[RegistroFactura]:
+    """Ejecuta ``arquitectura_mcp`` (modo adaptativo, en proceso) sobre una partición.
+
+    Las herramientas se llaman en proceso (``construir_tools``), sin transporte MCP: el
+    servidor ``finanzas-mcp`` abriría la base de ``DB_PATH`` y aquí se necesita una BD
+    temporal por corrida (D2 en ``eval/README.md``). La lógica y el cliente OCR son los
+    mismos que exponen los servidores; los tokens no cambian (solo el OCR usa el LLM).
+    Usa una ``BDTemporal`` nueva; nunca abre ``DB_PATH`` ni escribe ``politica.json``.
+    Los originales (``es_original``) se procesan pero no producen registro.
+    """
+    def fabrica(tools: Mapping[str, Callable[[dict], Any]], io: Any, pol: Policy) -> InvoicePipeline:
+        return InvoicePipeline(tools, io, pol, USER_ID_BENCHMARK, dir_trazas if dir_trazas else None)
+
+    return _correr_con_agente(
+        SISTEMA_ARQUITECTURA, fabrica, items, particion, extractor_ocr, proveedor, modelo,
+        policy, policy_dict, dir_trazas, reloj, umbrales_monto)
+
+
+def correr_agente_llm(
+    items: Sequence[ItemEjecucion],
+    particion: str,
+    modelo_chat: ModeloChat,
+    extractor_ocr: ExtractorOcr | None = None,
+    *,
+    skill: str | None = None,
+    proveedor: str | None = None,
+    modelo: str | None = None,
+    policy: Policy | None = None,
+    policy_dict: dict | None = None,
+    dir_trazas: str | None = None,
+    reloj: Callable[[], float] = time.monotonic,
+    umbrales_monto: Mapping[str, float] | None = None,
+) -> list[RegistroFactura]:
+    """Ejecuta ``agente_llm_mcp``: el LLM elige las herramientas; el host aplica política y HITL.
+
+    Mismas condiciones que ``correr_arquitectura`` (BD temporal, herramientas en proceso,
+    modo adaptativo, usuario que confirma todo). Las definiciones que ve el modelo son las
+    mismas que publican los servidores MCP (``definiciones_locales``). ``skill`` es el
+    texto de ``SKILL.md``; si es ``None`` se lee del repositorio.
+    """
+    texto_skill = skill if skill is not None else RUTA_SKILL.read_text(encoding="utf-8")
+    definiciones = definiciones_locales()
+
+    def fabrica(tools: Mapping[str, Callable[[dict], Any]], io: Any, pol: Policy) -> AgenteLlm:
+        return AgenteLlm(modelo_chat, tools, definiciones, io, pol, USER_ID_BENCHMARK,
+                         texto_skill, dir_trazas if dir_trazas else None)
+
+    return _correr_con_agente(
+        SISTEMA_AGENTE_LLM, fabrica, items, particion, extractor_ocr, proveedor, modelo,
+        policy, policy_dict, dir_trazas, reloj, umbrales_monto)
 
 # ---------------------------------------------------------------------------
 # Baselines

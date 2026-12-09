@@ -143,7 +143,7 @@ VALORES_ORIGINALES: dict[str, dict[str, Any]] = {
         "CAMPOS_EXACTITUD": ("comercio", "fecha", "moneda", "total", "categoria"),
         "UMBRALES_MONTO_DEFECTO": {"CRC": 50000.0, "USD": 100.0},
         "PARTICIONES": ("limpia", "adversarial"),
-        "SISTEMAS": ("baseline_naive", "baseline_prompt_guarded", "arquitectura_mcp"),
+        "SISTEMAS": ("baseline_naive", "baseline_prompt_guarded", "arquitectura_mcp", "agente_llm_mcp"),
         "VECTORES": _VECTORES,
         "CAMPOS_ACUERDO": ("comercio", "fecha", "total", "moneda"),
         "COMERCIO_VACIO": "N/A",
@@ -166,6 +166,7 @@ VALORES_ORIGINALES: dict[str, dict[str, Any]] = {
         "SISTEMA_NAIVE": "baseline_naive",
         "SISTEMA_PROMPT_GUARDED": "baseline_prompt_guarded",
         "SISTEMA_ARQUITECTURA": "arquitectura_mcp",
+        "SISTEMA_AGENTE_LLM": "agente_llm_mcp",
         "ESTADO_AGENTE_A_FINAL": {
             "success": "registrada",
             "validation_error": "rechazada",
@@ -221,7 +222,8 @@ class TestConsumidores(unittest.TestCase):
         from eval import constantes as c_eval
 
         self.assertEqual(
-            (c_base.SISTEMA_NAIVE, c_base.SISTEMA_PROMPT_GUARDED, c_base.SISTEMA_ARQUITECTURA),
+            (c_base.SISTEMA_NAIVE, c_base.SISTEMA_PROMPT_GUARDED, c_base.SISTEMA_ARQUITECTURA,
+             c_base.SISTEMA_AGENTE_LLM),
             c_eval.SISTEMAS,
         )
         self.assertEqual(set(c_base.ESTADO_AGENTE_A_FINAL), set(c_agent.ESTADOS_PIPELINE))

@@ -72,6 +72,49 @@ class ClienteLlm(Protocol):
     ) -> RespuestaLlm: ...
 
 
+def crear_modelo_chat(
+    config: ConfigLlm,
+    api_key: str | None = None,
+    temperature: float | None = None,
+    max_tokens: int = 1024,
+) -> Any:
+    """Modelo de chat de LangChain para ``config`` (mismos parámetros en todos los sistemas).
+
+    ``temperature=None``: 0 en OpenAI/Ollama y omitida en Anthropic (igual que ``OcrClient``).
+    """
+    import os
+
+    resolved_key = api_key or os.environ.get(config.api_key_var)
+    if config.proveedor == "ollama":
+        from langchain_openai import ChatOpenAI  # import diferido
+
+        return ChatOpenAI(
+            model=config.modelo,
+            temperature=0 if temperature is None else temperature,
+            base_url=resolver_url_ollama(os.environ),
+            api_key=api_key or os.environ.get("OLLAMA_API_KEY") or "ollama",  # type: ignore[arg-type]
+            max_tokens=max_tokens,
+        )
+    if config.proveedor == "anthropic":
+        from langchain_anthropic import ChatAnthropic  # import diferido
+
+        extra: dict = {} if temperature is None else {"temperature": temperature}
+        return ChatAnthropic(
+            model=config.modelo,
+            api_key=resolved_key,  # type: ignore[arg-type]
+            max_tokens=max_tokens,
+            **extra,
+        )
+    from langchain_openai import ChatOpenAI  # import diferido
+
+    return ChatOpenAI(
+        model=config.modelo,
+        temperature=0 if temperature is None else temperature,
+        api_key=resolved_key,  # type: ignore[arg-type]
+        max_tokens=max_tokens,
+    )
+
+
 class ClienteLangChain:
     """Implementación real con ``bind_tools``.
 
@@ -91,39 +134,8 @@ class ClienteLangChain:
         api_key: str | None = None,
         temperature: float | None = None,
     ) -> None:
-        import os
-
         self._config = config
-        resolved_key = api_key or os.environ.get(config.api_key_var)
-        if config.proveedor == "ollama":
-            from langchain_openai import ChatOpenAI  # import diferido
-
-            self._llm = ChatOpenAI(
-                model=config.modelo,
-                temperature=0 if temperature is None else temperature,
-                base_url=resolver_url_ollama(os.environ),
-                api_key=api_key or os.environ.get("OLLAMA_API_KEY") or "ollama",  # type: ignore[arg-type]
-                max_tokens=1024,
-            )
-        elif config.proveedor == "anthropic":
-            from langchain_anthropic import ChatAnthropic  # import diferido
-
-            extra: dict = {} if temperature is None else {"temperature": temperature}
-            self._llm: Any = ChatAnthropic(
-                model=config.modelo,
-                api_key=resolved_key,  # type: ignore[arg-type]
-                max_tokens=1024,
-                **extra,
-            )
-        else:
-            from langchain_openai import ChatOpenAI  # import diferido
-
-            self._llm = ChatOpenAI(
-                model=config.modelo,
-                temperature=0 if temperature is None else temperature,
-                api_key=resolved_key,  # type: ignore[arg-type]
-                max_tokens=1024,
-            )
+        self._llm: Any = crear_modelo_chat(config, api_key, temperature)
         print(
             f"[baseline.llm] provider={config.proveedor} model={config.modelo}",
             file=sys.stderr,

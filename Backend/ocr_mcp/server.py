@@ -15,6 +15,7 @@ Todo diagnóstico va a ``sys.stderr``; nunca se escribe a stdout salvo el protoc
 
 from __future__ import annotations
 
+import copy
 import os
 import sys
 import traceback
@@ -31,6 +32,7 @@ from mcp.server import Server
 from mcp.server.stdio import stdio_server
 
 from finanzas_mcp.models import OcrResult
+from ocr_mcp.herramientas_def import DEFINICION_OCR_IMAGEN
 from ocr_mcp.ocr_client import OcrClient
 from ocr_mcp.ocr_core import (  # noqa: F401
     ALLOWED_EXTENSIONS,
@@ -66,23 +68,12 @@ def _get_client() -> OcrClient:
 
 @server.list_tools()
 async def handle_list_tools() -> list[types.Tool]:
+    d = DEFINICION_OCR_IMAGEN
     return [
         types.Tool(
-            name="ocr_imagen",
-            description=(
-                "Extrae texto de una imagen de factura usando un LLM con visión. "
-                "Devuelve contenido no confiable."
-            ),
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "ruta": {
-                        "type": "string",
-                        "description": "Ruta absoluta dentro de la carpeta de facturas",
-                    }
-                },
-                "required": ["ruta"],
-            },
+            name=d["name"],
+            description=d["description"],
+            inputSchema=copy.deepcopy(d["inputSchema"]),
         )
     ]
 

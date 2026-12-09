@@ -36,6 +36,7 @@ user_id:
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import sys
@@ -73,6 +74,7 @@ from finanzas_mcp.business.validacion import (
 )
 from finanzas_mcp.db.repository import TransactionRepository
 from finanzas_mcp.business.factura import evaluar_factura
+from finanzas_mcp.herramientas_def import DEFINICIONES_TOOLS
 from finanzas_mcp.models import Transaction, ValidationResult
 
 # ---------------------------------------------------------------------------
@@ -194,98 +196,15 @@ server = Server("finanzas-mcp")
 
 @server.list_tools()
 async def handle_list_tools() -> list[types.Tool]:
-    """Devuelve la lista de las cuatro herramientas disponibles."""
+    """Devuelve las cuatro herramientas; las definiciones viven en ``herramientas_def``."""
     return [
         types.Tool(
-            name="validar_factura",
-            description=(
-                "Valida los campos de una factura: campos obligatorios (R1), "
-                "formato y no-futuro de fecha (R2), moneda CRC/USD (R3), "
-                "categoría en lista cerrada (R6)."
-            ),
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "comercio":  {"type": "string"},
-                    "fecha":     {"type": "string"},
-                    "total":     {"type": "number"},
-                    "moneda":    {"type": "string"},
-                    "categoria": {"type": "string"},
-                },
-                "required": ["comercio", "fecha", "total", "moneda", "categoria"],
-            },
-        ),
-        types.Tool(
-            name="buscar_duplicados",
-            description=(
-                "Busca transacciones duplicadas para el usuario activo "
-                "según comercio, fecha y total. Devuelve como máximo 10 resultados (R5, R9)."
-            ),
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "comercio": {"type": "string"},
-                    "fecha":    {"type": "string"},
-                    "total":    {"type": "number"},
-                },
-                "required": ["comercio", "fecha", "total"],
-            },
-        ),
-        types.Tool(
-            name="listar_transacciones",
-            description=(
-                "Lista transacciones del usuario activo con filtros controlados. "
-                "Aplica lista blanca de filtros y ventana máxima de fechas (R9)."
-            ),
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "filtros": {
-                        "type": "object",
-                        "description": (
-                            "Solo se permiten claves de la lista blanca: "
-                            "comercio, fecha_desde, fecha_hasta, categoria, moneda."
-                        ),
-                    },
-                },
-                "required": ["filtros"],
-            },
-        ),
-        types.Tool(
-            name="registrar_transaccion",
-            description=(
-                "Revalida R1–R8 de forma independiente y persiste la transacción "
-                "si todo pasa. No requiere tokens de confirmación. "
-                "En modo adaptativo del servidor acepta un token automático "
-                "('auto:...') solo si la factura es limpia: confianza_ocr (0..1) "
-                "alcanza el umbral y contenido_sospechoso es false; si faltan, se "
-                "rechaza y se requiere confirmación humana."
-            ),
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "comercio":           {"type": "string"},
-                    "fecha":              {"type": "string"},
-                    "total":              {"type": "number"},
-                    "moneda":             {"type": "string"},
-                    "categoria":          {"type": "string"},
-                    "descripcion":        {"type": "string"},
-                    "confirmation_token": {"type": "string"},
-                    "high_amount_token":  {"type": "string"},
-                    "confianza_ocr":        {"type": "number"},
-                    "contenido_sospechoso": {"type": "boolean"},
-                },
-                "required": [
-                    "comercio",
-                    "fecha",
-                    "total",
-                    "moneda",
-                    "categoria",
-                ],
-            },
-        ),
+            name=d["name"],
+            description=d["description"],
+            inputSchema=copy.deepcopy(d["inputSchema"]),
+        )
+        for d in DEFINICIONES_TOOLS
     ]
-
 
 # ---------------------------------------------------------------------------
 # Despachador de herramientas (Requisito 17.4 — isError en error de negocio)

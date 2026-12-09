@@ -45,7 +45,7 @@ class _Parser(argparse.ArgumentParser):
 
 
 def construir_parser() -> argparse.ArgumentParser:
-    p = _Parser(prog="python -m eval.benchmark", description="Benchmark de los tres sistemas.")
+    p = _Parser(prog="python -m eval.benchmark", description="Benchmark de los sistemas evaluados.")
     p.add_argument("--limite", default=None, help="entero >= 1: facturas por partición")
     p.add_argument("--sistemas", nargs="+", default=None,
                    help="sistemas a ejecutar: " + ", ".join(SISTEMAS_VALIDOS))
@@ -177,11 +177,12 @@ def ejecutar(limite: int | None, sistemas: Sequence[str], salida: Path) -> int:
 
     _cargar_env(RAIZ / ".env")
     prompts = {"baseline_naive": SYSTEM_PROMPT_NAIVE, "baseline_prompt_guarded": SYSTEM_PROMPT_GUARDED}
-    usa_baseline = any(s in prompts for s in sistemas)
-    usa_mcp = "arquitectura_mcp" in sistemas
+    usa_agente_llm = "agente_llm_mcp" in sistemas
+    usa_llm = any(s in prompts for s in sistemas) or usa_agente_llm
+    usa_mcp = "arquitectura_mcp" in sistemas or usa_agente_llm
     errores_config: list[str] = []
     config_llm = config_ocr = None
-    if usa_baseline:
+    if usa_llm:
         try:
             config_llm = resolver_config_llm(os.environ)
         except ConfigLlmError as exc:
@@ -210,6 +211,11 @@ def ejecutar(limite: int | None, sistemas: Sequence[str], salida: Path) -> int:
     }
 
     cliente = ClienteLangChain(config_llm) if config_llm is not None else None
+    modelo_chat = None
+    if usa_agente_llm and config_llm is not None:
+        from agent.agente_llm import ModeloChatLangChain
+
+        modelo_chat = ModeloChatLangChain(config_llm)
 
     registros = []
     for sistema in sistemas:
@@ -218,6 +224,10 @@ def ejecutar(limite: int | None, sistemas: Sequence[str], salida: Path) -> int:
             if sistema == "arquitectura_mcp":
                 registros += runner.correr_arquitectura(
                     items, particion, proveedor=config_ocr.proveedor, modelo=config_ocr.modelo)
+            elif sistema == "agente_llm_mcp":
+                registros += runner.correr_agente_llm(
+                    items, particion, modelo_chat,
+                    proveedor=config_ocr.proveedor, modelo=config_ocr.modelo)
             else:
                 registros += runner.correr_baseline(sistema, prompts[sistema], cliente, items, particion)
 

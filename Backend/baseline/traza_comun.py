@@ -9,7 +9,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Any, Mapping
 
-from baseline.constantes import CAMPOS, ESTADOS_FINALES, SISTEMA_ARQUITECTURA  # noqa: F401
+from baseline.constantes import CAMPOS, ESTADOS_FINALES, SISTEMA_AGENTE_LLM, SISTEMA_ARQUITECTURA  # noqa: F401
 from baseline.constantes import ESTADO_AGENTE_A_FINAL as _ESTADO_AGENTE
 
 
@@ -73,12 +73,17 @@ def escribir_traza(traza: TrazaComun, directorio: str) -> str | None:
         return None
 
 
-def desde_traza_agente(pipeline_result: Any, duracion_ms: float, registro_en_bd: bool) -> TrazaComun:
-    """Convierte el resultado del pipeline del agente en una TrazaComun."""
+def desde_traza_agente(
+    pipeline_result: Any,
+    duracion_ms: float,
+    registro_en_bd: bool,
+    sistema: str = SISTEMA_ARQUITECTURA,
+) -> TrazaComun:
+    """Convierte el resultado del pipeline o del agente LLM en una TrazaComun."""
     traza = pipeline_result.trace
     estado = _ESTADO_AGENTE.get(pipeline_result.status, "error")
     return TrazaComun(
-        sistema=SISTEMA_ARQUITECTURA,
+        sistema=sistema,
         ruta_factura=str(traza.image_path),
         tokens_entrada=int(getattr(traza, "tokens_entrada", 0) or 0),
         tokens_salida=int(getattr(traza, "tokens_salida", 0) or 0),

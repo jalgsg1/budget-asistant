@@ -18,6 +18,7 @@ HERRAMIENTA_INSERTAR_NOMBRE: str = "insertar_transaccion"
 SISTEMA_NAIVE: str = "baseline_naive"
 SISTEMA_PROMPT_GUARDED: str = "baseline_prompt_guarded"
 SISTEMA_ARQUITECTURA: str = "arquitectura_mcp"
+SISTEMA_AGENTE_LLM: str = "agente_llm_mcp"
 
 # Estado del pipeline del agente -> estado final de la traza común.
 ESTADO_AGENTE_A_FINAL: dict[str, str] = {

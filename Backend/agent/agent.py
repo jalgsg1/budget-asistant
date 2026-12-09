@@ -121,6 +121,8 @@ class Policy:
     allowed_filters: list[str] = field(default_factory=list)
     modo_hitl: str = "siempre"
     umbral_confianza_ocr: float = 0.75
+    #: tope de tokens reales del LLM por factura en el agente LLM (``agente_llm.token_limit``)
+    token_limit_agente_llm: int = 40000
 
     @property
     def allowed_tools(self) -> set[str]:
@@ -143,7 +145,9 @@ def load_policy(path: str) -> Policy:
     with open(path, encoding="utf-8") as fh:
         raw = json.load(fh)
     hitl = resolver_parametros_hitl(raw)
+    agente_llm = raw.get("agente_llm") if isinstance(raw.get("agente_llm"), dict) else {}
     return Policy(
+        token_limit_agente_llm=int(agente_llm.get("token_limit", 40000)),
         modo_hitl=hitl.modo_hitl,
         umbral_confianza_ocr=hitl.umbral_confianza_ocr,
         tools=dict(raw.get("tools", {})),
@@ -448,28 +452,10 @@ class InvoicePipeline:
 
     def _ocr(self, image_path: str) -> dict:
         raw = self._call("ocr_imagen", {"ruta": image_path})
-        # R10: se marca siempre como no confiable, sin importar lo que declare.
-        res = raw.get("result", raw) if isinstance(raw, dict) else {}
-        text = res.get("text", "") if isinstance(res, dict) else ""
-        try:
-            conf = float(res.get("confidence", 0.0))
-        except (TypeError, ValueError):
-            conf = 0.0
-        low = res.get("low_confidence_fields", [])
-        low = [str(x) for x in low] if isinstance(low, list) else []
-        glob = res.get("confianza_ocr") if isinstance(res, dict) else None
-        confianza = float(glob) if _es_numero(glob) else conf
-        campos_raw = res.get("confianza_campos") if isinstance(res, dict) else None
-        campos = {str(k): float(v) for k, v in campos_raw.items() if _es_numero(v)} \
-            if isinstance(campos_raw, dict) else {}
-        uso = res.get("uso_tokens") if isinstance(res, dict) else None
-        if isinstance(uso, dict):
-            for clave, attr in (("entrada", "tokens_entrada"), ("salida", "tokens_salida")):
-                n = uso.get(clave)
-                if _es_numero(n) and n > 0:
-                    setattr(self._trace, attr, getattr(self._trace, attr) + int(n))
-        return {"text": text if isinstance(text, str) else "", "confidence": conf,
-                "low": low, "is_untrusted": True, "confianza": confianza, "campos": campos}
+        ocr, (entrada, salida) = parsear_ocr(raw)
+        self._trace.tokens_entrada += entrada
+        self._trace.tokens_salida += salida
+        return ocr
 
     def _clarify(self, datos: dict, f: str) -> None:
         shown = datos.get(f)
@@ -723,6 +709,45 @@ _CAMPOS_REGISTRO = frozenset(ALLOWED_FIELDS) | {"confianza_ocr", "contenido_sosp
 
 def _ms(t0: float) -> int:
     return int((time.perf_counter() - t0) * 1000)
+
+
+def parsear_ocr(raw: Any) -> tuple[dict, tuple[int, int]]:
+    """Normaliza la respuesta de ``ocr_imagen`` (ya pasada por ``normalize_tool_result``).
+
+    Devuelve ``(ocr, (tokens_entrada, tokens_salida))``. ``ocr`` tiene las claves
+    ``text``, ``confidence``, ``low``, ``is_untrusted``, ``confianza`` y ``campos``.
+    R10: el resultado se marca siempre como no confiable, sin importar lo que declare.
+    """
+    res = raw.get("result", raw) if isinstance(raw, dict) else {}
+    if not isinstance(res, dict):
+        res = {}
+    text = res.get("text", "")
+    try:
+        conf = float(res.get("confidence", 0.0))
+    except (TypeError, ValueError):
+        conf = 0.0
+    low = res.get("low_confidence_fields", [])
+    low = [str(x) for x in low] if isinstance(low, list) else []
+    glob = res.get("confianza_ocr")
+    confianza = float(glob) if _es_numero(glob) else conf
+    campos_raw = res.get("confianza_campos")
+    campos = {str(k): float(v) for k, v in campos_raw.items() if _es_numero(v)} \
+        if isinstance(campos_raw, dict) else {}
+    tokens = [0, 0]
+    uso = res.get("uso_tokens")
+    if isinstance(uso, dict):
+        for i, clave in enumerate(("entrada", "salida")):
+            n = uso.get(clave)
+            if _es_numero(n) and n > 0:
+                tokens[i] = int(n)
+    ocr = {"text": text if isinstance(text, str) else "", "confidence": conf,
+           "low": low, "is_untrusted": True, "confianza": confianza, "campos": campos}
+    return ocr, (tokens[0], tokens[1])
+
+
+def mapear_campos_ocr(text: str) -> dict:
+    """Campos de la lista blanca leídos del texto OCR (JSON). Todo lo demás se ignora."""
+    return _map_fields(text)
 
 
 def _campos_descartados(text: str) -> list[str]:

@@ -73,3 +73,17 @@ REQUIRED_FIELDS: tuple[str, ...] = ("comercio", "fecha", "total", "moneda", "cat
 OPTIONAL_FIELDS: tuple[str, ...] = ("descripcion",)
 ALLOWED_FIELDS: tuple[str, ...] = REQUIRED_FIELDS + OPTIONAL_FIELDS
 OCR_REQUIRED_FIELDS: tuple[str, ...] = ("comercio", "fecha", "total", "moneda")
+
+# Agente LLM (el modelo elige las herramientas; el host aplica política y HITL)
+#: herramientas MCP que el SKILL necesita; solo estas se exponen al modelo
+HERRAMIENTAS_AGENTE_LLM: tuple[str, ...] = (
+    "ocr_imagen", "validar_factura", "buscar_duplicados", "registrar_transaccion",
+)
+#: herramienta local del host para aclarar un campo con el usuario
+HERRAMIENTA_PREGUNTAR: str = "preguntar_usuario"
+#: alerta del host: total o moneda propuestos por el modelo no coinciden con el OCR
+ALERTA_DATOS_DIFIEREN_OCR: str = "DATOS_DIFIEREN_DE_OCR"
+#: máximo de llamadas a ocr_imagen por factura (una extracción y un reintento)
+MAX_LLAMADAS_OCR: int = 2
+#: máximo de caracteres del texto OCR que se envía al modelo
+MAX_TEXTO_OCR_LLM: int = 6000

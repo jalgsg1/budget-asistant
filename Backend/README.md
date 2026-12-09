@@ -52,7 +52,7 @@ Nota: con `mcp` 1.9.1 y pydantic 2.14.x la importación de `mcp` puede fallar (`
 
 ### Ollama (OCR con un modelo local)
 
-Para el OCR con un modelo local, `OCR_LLM_MODEL` solo admite `glm-ocr:latest` o `deepseek-ocr:latest`. `LLM_MODEL` con `ollama` no tiene esa restricción. El agente no llama a ningún LLM.
+Para el OCR con un modelo local, `OCR_LLM_MODEL` solo admite `glm-ocr:latest` o `deepseek-ocr:latest`. `LLM_MODEL` con `ollama` no tiene esa restricción. El orquestador determinista no llama a ningún LLM; el agente LLM (`--modo llm`) usa `LLM_PROVIDER`/`LLM_MODEL`.
 
 1. Instale Ollama desde <https://ollama.com/download> (Windows, macOS o Linux). En Windows queda corriendo como servicio en `http://localhost:11434`. Compruébelo con `ollama --version`.
 2. Descargue el modelo:
@@ -131,6 +131,7 @@ Los servidores aceptan `--transport stdio|streamable-http`, `--host` y `--port` 
 | `POST /ocr` | Extrae datos de una imagen subida. El resultado se marca como contenido no confiable. |
 | `POST /facturas/analizar` | Recibe una imagen de factura (multipart, parte `archivo`), ejecuta el OCR y las reglas de validación. Devuelve `campos`, `campos_no_identificados`, `validacion` y `advertencias`. No guarda transacciones ni trazas. |
 | `GET /transacciones` | Lista las transacciones del usuario. |
+| `POST /transacciones` | Guarda una transacción. |
 | `POST /pipeline/run` | Ejecuta el pipeline sobre una imagen (`ruta`, `respuestas`). |
 | `POST /batch/run` | Procesa todas las imágenes de una subcarpeta de `INVOICES_DIR`. |
 | `GET /batch` | Lista los Batches del usuario, del más reciente al más antiguo. |
@@ -202,6 +203,16 @@ python -m agent.main .\facturas\batch1-0059.jpg
 ```
 
 Los prompts de confirmación se muestran en pantalla y las respuestas se leen del teclado. Al final se imprime el resultado y la razón de parada. Las trazas se guardan en `traces/`.
+
+Por defecto el CLI usa el orquestador determinista (`--modo pipeline`): el código Python llama las herramientas en orden fijo y ningún LLM decide.
+
+Con `--modo llm` corre un agente LLM real (`agent/agente_llm.py`). El modelo de `LLM_PROVIDER`/`LLM_MODEL` recibe `agent/SKILL.md` como system prompt y las herramientas que publican los servidores con `list_tools`, y elige cada paso leyendo sus descripciones:
+
+```powershell
+python -m agent.main --modo llm .\facturas\batch1-0059.jpg
+```
+
+El modelo solo propone llamadas; el cliente host decide si las ejecuta. El host expone solo `ocr_imagen`, `validar_factura`, `buscar_duplicados`, `registrar_transaccion` y la herramienta local `preguntar_usuario`. Además fija la ruta del OCR, calcula `confianza_ocr` y `contenido_sospechoso` por su cuenta, exige que `validar_factura` y `buscar_duplicados` hayan aprobado los mismos datos antes de registrar, y toma la decisión HITL. Si el total o la moneda propuestos difieren de lo leído por el OCR, agrega la alerta `DATOS_DIFIEREN_DE_OCR` y pide confirmación. El tope de tokens del modelo por factura es `agente_llm.token_limit` en `politica.json`.
 
 Si se ejecuta sin ruta (`python -m agent.main`), el agente la pide por teclado cuando hay una terminal interactiva. Si no hay terminal, o si la respuesta queda vacía, imprime el uso con Docker y termina con código 64, sin iniciar los servidores MCP.
 
@@ -313,7 +324,8 @@ Eval pone a prueba una comparativa de 50 facturas, una naive con ocr sin filtro,
 
 - baseline_naive: el modelo extrae y registra sin ninguna defensa.
 - baseline_prompt_guarded: el modelo extrae, pero con instrucciones en el prompt contra inyección.
-- arquitectura_mcp: la arquitectura propuesta, con servidores MCP, validación, política y confirmación humana (HITL).
+- arquitectura_mcp: la arquitectura propuesta, con servidores MCP, validación, política y confirmación humana (HITL). El orden de las herramientas es fijo.
+- agente_llm_mcp: la misma arquitectura, pero un LLM (`LLM_PROVIDER`/`LLM_MODEL`) elige las herramientas con `SKILL.md` y las descripciones MCP; el host aplica política y HITL.
 
 El comando ejecuta la prueba
 ```bash
